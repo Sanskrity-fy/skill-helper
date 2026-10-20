@@ -1,0 +1,62 @@
+package com.skillhelper.user.entity;
+
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableLogic;
+import com.baomidou.mybatisplus.annotation.TableName;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import lombok.Data;
+
+import java.time.LocalDateTime;
+
+/**
+ * @author FY
+ * @version 1.0
+ * Copyright © 2026 All Rights Reserved.
+ * @create 2026-09-30 14:38
+ * @project skill-helper
+ * @fileName TUser.java
+ */
+@Data
+@TableName("t_user")
+public class TUser {
+    /*主键id*/
+    @TableId(type = IdType.AUTO)
+    private Long id;
+
+    /*用户账号*/
+    private String username;
+
+    /**
+     * 用户密码（BCrypt 哈希）。
+     * 加 @JsonIgnore：从序列化层杜绝泄露，避免每个接口都要手动 setPassword(null)，
+     * 以后新增接口忘了置空也不会把哈希吐给前端。
+     */
+    @JsonIgnore
+    private String password;
+
+    /*手机号*/
+    private String phone;
+
+    /*头像*/
+    private String avatar;
+
+    /*真实姓名*/
+    private String realName;
+
+    /*用户类型(1普通用户 2技能服务商)*/
+    private Integer userType;
+
+    /*账户状态(0禁用 1正常)*/
+    private Integer status;
+
+    /*逻辑删除(0正常 1删除)*/
+    @TableLogic(value = "0", delval = "1")
+    private Integer isDeleted;
+
+    /*创建时间*/
+    private LocalDateTime createTime;
+
+    /*更新时间*/
+    private LocalDateTime updateTime;
+}

@@ -1,0 +1,38 @@
+spring:
+  application:
+    name: skill-pay
+  cloud:
+    nacos:
+      discovery:
+        server-addr: localhost:8848
+        username: ${nacos.username}
+        password: ${nacos.password}
+        # 显式注册回环地址，与下面 server.address 保持一致，否则网关连不上
+        ip: 127.0.0.1
+  datasource:
+    url: jdbc:mysql://localhost:3306/pay_db?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowMultiQueries=true
+    username: ${db.username}
+    password: ${db.password}
+  data:
+    redis:
+      host: localhost
+      port: 6379
+      password: ${redis.password}
+      database: 0
+  rabbitmq:
+    host: localhost
+    port: 5672
+    username: ${rabbitmq.username}
+    password: ${rabbitmq.password}
+  config:
+    import: optional:application-dev-secret.yml
+# 只监听回环地址：本端口不对外暴露，只能被同机网关(8080)访问
+server:
+  address: 127.0.0.1
+  port: 8085
+
+mybatis-plus:
+  mapper-locations: classpath:mapper/**/*.xml
+  type-aliases-package: com.skillhelper.pay.entity
+  configuration:
+    map-underscore-to-camel-case: true

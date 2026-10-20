@@ -1,0 +1,50 @@
+spring:
+  application:
+    name: skill-gateway
+  cloud:
+    nacos:
+      discovery:
+        server-addr: localhost:8848
+        username: ${nacos.username}
+        password: ${nacos.password}
+    gateway:
+      routes:
+        # 转发用户服务
+        - id: skill-user-route
+          uri: lb://skill-user # lb代表负载均衡，从nacos拿服务实例
+          predicates:
+            - Path=/user/**
+        # 技能服务
+        - id: skill-service-route
+          uri: lb://skill-service
+          predicates:
+            - Path=/service/**
+        # 订单服务
+        - id: skill-order-route
+          uri: lb://skill-order
+          predicates:
+            - Path=/order/**
+        # RAG智能客服
+        - id: skill-rag-route
+          uri: lb://skill-rag
+          predicates:
+            - Path=/rag/**
+  # =====重点！config.import 必须放在spring下面=====
+  config:
+    import: optional:application-dev-secret.yml
+
+# JWT 配置
+# 必须与 skill-user 的 jwt.secret 完全一致，否则网关无法校验业务服务签发的 token。
+# 各服务共用一套密钥，属于单体拆微服务初期的常见简化；
+# 后续如需独立轮换，可改为网关持公钥、服务持私钥的非对称签名（RS256）。
+jwt:
+  secret: ${jwt.secret}
+  expire-minutes: ${jwt.expire-minutes}
+  issuer: ${jwt.issuer}
+
+# 免登录白名单，Ant 风格，逗号分隔。只有注册/登录不需要 token。
+auth:
+  whitelist: /user/login,/user/register
+
+server:
+  port: 8080 #网关统一入口
