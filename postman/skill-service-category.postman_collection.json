@@ -1,0 +1,1100 @@
+{
+  "info": {
+    "_postman_id": "b3f1c2d4-5a6e-4c7b-9d21-7e0c9a1f8b44",
+    "name": "skill-service 技能类目 CRUD",
+    "description": "skill-service 技能类目（t_skill_category）接口测试集。\n\n## 前置条件\n1. MySQL 已建库 skill_db，且 t_skill_category 表存在。\n2. 服务已启动：skill-service（默认 127.0.0.1:8082）。\n3. 权限码 skill:category:manage 已写入 user_db（执行 sql/skill_category_permission.sql）。\n\n## 访问方式两种\n- **直连服务端口（推荐用于本集合）**：baseUrl=http://127.0.0.1:8082，必须手工加请求头 X-User-Id（网关才会注入该头，直连不加会被 AuthInterceptor 判为缺少身份，返回 code=1006）。\n   注意 skill-service 的接口路径带 /service 前缀，因为网关路由 Path=/service/** 且没有配 StripPrefix，是原样转发的。\n- **走网关**：baseUrl=http://127.0.0.1:8080，请求头换成 Authorization: Bearer {{token}}（token 从 /user/login 拿），X-User-Id 由网关写入，不要自己传。\n\n## 关于鉴权\nskill-service 目前没有 PermissionProvider 实现，所以 @RequiresPermission(\"skill:category:manage\") 只会记录一条 warn 并跳过权限码校验（仍然要求带身份）。\n等 skill-service 接入 PermissionProvider 后，本集合若返回 code=403，说明当前用户没有该权限码。\n\n## 执行顺序\n按文件夹 01 → 05 顺序跑即可。\n变量链：01 新增根类目 → 02 分页(parentId=0) 保存 {{rootId}} → 01 新增子类目 → 02 分页(parentId={{rootId}}) 保存 {{childId}} → 03/04 用 {{childId}}。\n\n## 数据清理\n跑完想清空测试数据（本集合写的是真库）：\nDELETE FROM skill_db.t_skill_category WHERE id IN ({{rootId}}, {{childId}});",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "01 新增",
+      "item": [
+        {
+          "name": "01-1 新增根类目（只传必填）",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('业务成功 code=200', function () {",
+                  "    pm.expect(pm.response.json().code).to.eql(200);",
+                  "});",
+                  "pm.test('HTTP 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}",
+                "description": "直连服务端口时必须手工带；走网关时删掉（由网关写入）"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"categoryName\": \"设计与创意\",\n    \"parentId\": 0,\n    \"sort\": 1,\n    \"status\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/service/category/add",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "service",
+                "category",
+                "add"
+              ]
+            },
+            "description": "parentId/sort/status 可以不传，Service 会补默认值（0 / 0 / 1）。这里传全字段是为了让响应可核对。"
+          },
+          "response": []
+        },
+        {
+          "name": "01-2 新增子类目（挂到上一步的根类目下）",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('业务成功 code=200', function () {",
+                  "    pm.expect(pm.response.json().code).to.eql(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"categoryName\": \"UI 设计\",\n    \"parentId\": {{rootId}},\n    \"sort\": 2,\n    \"status\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/service/category/add",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "service",
+                "category",
+                "add"
+              ]
+            },
+            "description": "依赖 {{rootId}}：先跑 01-1，再跑 02-2 分页(parentId=0) 让它把 rootId 存进变量；临时也可手工把 {{rootId}} 填成真实 id（如 1）。"
+          },
+          "response": []
+        },
+        {
+          "name": "01-3 新增——名称为空白（应报 400 参数错误）",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('参数校验拦截，code=400', function () {",
+                  "    pm.expect(pm.response.json().code).to.eql(400);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"categoryName\": \"   \",\n    \"sort\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/service/category/add",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "service",
+                "category",
+                "add"
+              ]
+            },
+            "description": "验证 @NotBlank + Service 兜底校验。期望：{\"code\":400,\"msg\":\"类目名称不能为空\"}"
+          },
+          "response": []
+        },
+        {
+          "name": "01-4 新增——状态非法值 2（应报 400 参数错误）",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('状态非法，code=400', function () {",
+                  "    pm.expect(pm.response.json().code).to.eql(400);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"categoryName\": \"非法状态类目\",\n    \"parentId\": 0,\n    \"sort\": 99,\n    \"status\": 2\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/service/category/add",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "service",
+                "category",
+                "add"
+              ]
+            },
+            "description": "期望：{\"code\":400,\"msg\":\"状态只能是 0(禁用) 或 1(启用)\"}"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "02 查询",
+      "item": [
+        {
+          "name": "02-1 按 id 查询（成功）",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('业务成功 code=200', function () {",
+                  "    pm.expect(pm.response.json().code).to.eql(200);",
+                  "});",
+                  "pm.test('返回字段完整', function () {",
+                  "    var d = pm.response.json().data;",
+                  "    pm.expect(d).to.have.property('id');",
+                  "    pm.expect(d).to.have.property('categoryName');",
+                  "    pm.expect(d).to.have.property('parentId');",
+                  "    pm.expect(d).to.have.property('sort');",
+                  "    pm.expect(d).to.have.property('status');",
+                  "    pm.expect(d).to.have.property('isDeleted');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/service/category/{{rootId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "service",
+                "category",
+                "{{rootId}}"
+              ]
+            },
+            "description": "{{rootId}} 由 02-2 保存；也可手工填 1 之类的真实 id。"
+          },
+          "response": []
+        },
+        {
+          "name": "02-2 分页——查一级类目 parentId=0（并保存 rootId）",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('业务成功 code=200', function () {",
+                  "    pm.expect(pm.response.json().code).to.eql(200);",
+                  "});",
+                  "pm.test('分页结构完整', function () {",
+                  "    var d = pm.response.json().data;",
+                  "    pm.expect(d).to.have.property('records');",
+                  "    pm.expect(d).to.have.property('total');",
+                  "    pm.expect(d).to.have.property('pageNum');",
+                  "    pm.expect(d).to.have.property('pageSize');",
+                  "    pm.expect(d.pageNum).to.eql(1);",
+                  "    pm.expect(d.pageSize).to.eql(10);",
+                  "});",
+                  "// 把根类目 id 存进集合变量，供后续请求串联使用",
+                  "var list = pm.response.json().data.records;",
+                  "if (list && list.length > 0) {",
+                  "    pm.collectionVariables.set('rootId', list[0].id);",
+                  "    console.log('rootId = ' + list[0].id + ' (' + list[0].categoryName + ')');",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/service/category/page?pageNum=1&pageSize=10&parentId=0",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "service",
+                "category",
+                "page"
+              ],
+              "query": [
+                {
+                  "key": "pageNum",
+                  "value": "1"
+                },
+                {
+                  "key": "pageSize",
+                  "value": "10"
+                },
+                {
+                  "key": "parentId",
+                  "value": "0",
+                  "description": "可选：只查一级类目。不传则查全部"
+                }
+              ]
+            },
+            "description": "parentId=0 只查根类目，配合前端逐层展开做分类树。响应里第一条的 id 会被存成 {{rootId}}。"
+          },
+          "response": []
+        },
+        {
+          "name": "02-3 分页——按父类目 parentId={{rootId}}（并保存 childId）",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('业务成功 code=200', function () {",
+                  "    pm.expect(pm.response.json().code).to.eql(200);",
+                  "});",
+                  "pm.test('子类目 parentId 都等于 rootId', function () {",
+                  "    var list = pm.response.json().data.records;",
+                  "    var rootId = Number(pm.collectionVariables.get('rootId'));",
+                  "    list.forEach(function (r) {",
+                  "        pm.expect(r.parentId).to.eql(rootId);",
+                  "    });",
+                  "});",
+                  "var list = pm.response.json().data.records;",
+                  "if (list && list.length > 0) {",
+                  "    pm.collectionVariables.set('childId', list[0].id);",
+                  "    console.log('childId = ' + list[0].id + ' (' + list[0].categoryName + ')');",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/service/category/page?pageNum=1&pageSize=10&parentId={{rootId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "service",
+                "category",
+                "page"
+              ],
+              "query": [
+                {
+                  "key": "pageNum",
+                  "value": "1"
+                },
+                {
+                  "key": "pageSize",
+                  "value": "10"
+                },
+                {
+                  "key": "parentId",
+                  "value": "{{rootId}}"
+                }
+              ]
+            },
+            "description": "依赖 {{rootId}}。排序规则是 sort ASC, id ASC，所以第一条是排序号最小的子类目。"
+          },
+          "response": []
+        },
+        {
+          "name": "02-4 分页——关键字 + 状态过滤",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('业务成功 code=200', function () {",
+                  "    pm.expect(pm.response.json().code).to.eql(200);",
+                  "});",
+                  "pm.test('关键字与状态都生效', function () {",
+                  "    var list = pm.response.json().data.records;",
+                  "    list.forEach(function (r) {",
+                  "        pm.expect(r.categoryName).to.include('设计');",
+                  "        pm.expect(r.status).to.eql(1);",
+                  "    });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/service/category/page?pageNum=1&pageSize=10&keyword=设计&status=1",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "service",
+                "category",
+                "page"
+              ],
+              "query": [
+                {
+                  "key": "pageNum",
+                  "value": "1"
+                },
+                {
+                  "key": "pageSize",
+                  "value": "10"
+                },
+                {
+                  "key": "keyword",
+                  "value": "设计",
+                  "description": "类目名称模糊匹配；空白按不过滤处理"
+                },
+                {
+                  "key": "status",
+                  "value": "1",
+                  "description": "0 禁用 1 启用"
+                }
+              ]
+            },
+            "description": "三个过滤条件都可选，可任意组合；都不传就是全表分页。"
+          },
+          "response": []
+        },
+        {
+          "name": "02-5 按 id 查询——不存在的 id（应报 404 业务码）",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('资源不存在，code=404', function () {",
+                  "    pm.expect(pm.response.json().code).to.eql(404);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/service/category/999999",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "service",
+                "category",
+                "999999"
+              ]
+            },
+            "description": "期望：{\"code\":404,\"msg\":\"类目不存在\"}"
+          },
+          "response": []
+        },
+        {
+          "name": "02-6 按 id 查询——id 不是数字（应报 400 参数类型不匹配）",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('类型不匹配，code=400', function () {",
+                  "    pm.expect(pm.response.json().code).to.eql(400);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/service/category/abc",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "service",
+                "category",
+                "abc"
+              ]
+            },
+            "description": "由 GlobalExceptionHandler 的 MethodArgumentTypeMismatchException 分支处理，验证不会变成 500。"
+          },
+          "response": []
+        },
+        {
+          "name": "02-7 分页——不传身份头（直连绕过网关，应报 1006）",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('缺少身份，code=1006', function () {",
+                  "    pm.expect(pm.response.json().code).to.eql(1006);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/service/category/page?pageNum=1&pageSize=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "service",
+                "category",
+                "page"
+              ],
+              "query": [
+                {
+                  "key": "pageNum",
+                  "value": "1"
+                },
+                {
+                  "key": "pageSize",
+                  "value": "10"
+                }
+              ]
+            },
+            "description": "验证 AuthInterceptor：接口标注了 @RequiresPermission，拿不到 X-User-Id 时返回 IDENTITY_MISSING(1006)，而不是 401 或 500。走网关跑这条要临时去掉 Authorization 头才有同样效果。"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "03 修改",
+      "item": [
+        {
+          "name": "03-1 修改类目名称 + 排序（部分更新）",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('业务成功 code=200', function () {",
+                  "    pm.expect(pm.response.json().code).to.eql(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"id\": {{childId}},\n    \"categoryName\": \"UI/UX 设计\",\n    \"sort\": 5\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/service/category/update",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "service",
+                "category",
+                "update"
+              ]
+            },
+            "description": "只传 id/categoryName/sort，parentId 和 status 不会被写成 NULL（XML 里 update 用 <set> + <if> 只改非 null 字段）。依赖 {{childId}}。"
+          },
+          "response": []
+        },
+        {
+          "name": "03-2 只改状态（禁用类目）",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('业务成功 code=200', function () {",
+                  "    pm.expect(pm.response.json().code).to.eql(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"id\": {{childId}},\n    \"status\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/service/category/update",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "service",
+                "category",
+                "update"
+              ]
+            },
+            "description": "改完可以再跑一次 02-1 确认只有 status 变成 0，categoryName 还是上一步的「UI/UX 设计」。"
+          },
+          "response": []
+        },
+        {
+          "name": "03-3 修改——父类目指向自己（应报 400）",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('自环拦截，code=400', function () {",
+                  "    pm.expect(pm.response.json().code).to.eql(400);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"id\": {{childId}},\n    \"parentId\": {{childId}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/service/category/update",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "service",
+                "category",
+                "update"
+              ]
+            },
+            "description": "期望：{\"code\":400,\"msg\":\"父类目不能是自己\"}。不加这个校验的话，前端按 parentId 递归建树会死循环。"
+          },
+          "response": []
+        },
+        {
+          "name": "03-4 修改——id 不存在（应报 404）",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('资源不存在，code=404', function () {",
+                  "    pm.expect(pm.response.json().code).to.eql(404);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"id\": 999999,\n    \"categoryName\": \"改不存在的类目\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/service/category/update",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "service",
+                "category",
+                "update"
+              ]
+            },
+            "description": "影响 0 行时明确返回「类目不存在或已删除」，不静默成功。"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "04 删除与恢复",
+      "item": [
+        {
+          "name": "04-1 删除父类目——仍有子类目（应被拦截）",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('有子类目，删除被拦截 code=400', function () {",
+                  "    pm.expect(pm.response.json().code).to.eql(400);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/service/category/{{rootId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "service",
+                "category",
+                "{{rootId}}"
+              ]
+            },
+            "description": "期望：{\"code\":400,\"msg\":\"该类目下还有 N 个子类目，请先删除或迁移子类目\"}。先跑这条再跑 04-2，否则父类目会被先删掉。"
+          },
+          "response": []
+        },
+        {
+          "name": "04-2 逻辑删除子类目（成功）",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('业务成功 code=200', function () {",
+                  "    pm.expect(pm.response.json().code).to.eql(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/service/category/{{childId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "service",
+                "category",
+                "{{childId}}"
+              ]
+            },
+            "description": "逻辑删除（is_deleted=1），数据仍在表里。删完再跑 03-1 会返回 404——说明更新条件带了 is_deleted = 0。"
+          },
+          "response": []
+        },
+        {
+          "name": "04-3 重复删除同一个 id（应报 404）",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('已删除，重复删除 code=404', function () {",
+                  "    pm.expect(pm.response.json().code).to.eql(404);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/service/category/{{childId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "service",
+                "category",
+                "{{childId}}"
+              ]
+            },
+            "description": "期望：{\"code\":404,\"msg\":\"类目不存在或已删除\"}"
+          },
+          "response": []
+        },
+        {
+          "name": "04-4 逻辑恢复子类目（成功）",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('业务成功 code=200', function () {",
+                  "    pm.expect(pm.response.json().code).to.eql(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/service/category/recover/{{childId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "service",
+                "category",
+                "recover",
+                "{{childId}}"
+              ]
+            },
+            "description": "注意是 GET（沿用角色模块的写法）。恢复后 02-1 又能查到这条记录。"
+          },
+          "response": []
+        },
+        {
+          "name": "04-5 恢复未删除的类目（应报 404）",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('未删除，恢复 code=404', function () {",
+                  "    pm.expect(pm.response.json().code).to.eql(404);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/service/category/recover/{{childId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "service",
+                "category",
+                "recover",
+                "{{childId}}"
+              ]
+            },
+            "description": "logicRecover 的条件是 is_deleted = 1，已经恢复过就影响 0 行，返回「类目不存在或未被删除」。"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "05 收尾",
+      "item": [
+        {
+          "name": "05-1 依次删除测试数据（先子后父）",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('业务成功 code=200', function () {",
+                  "    pm.expect([200, 404]).to.include(pm.response.json().code);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/service/category/{{childId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "service",
+                "category",
+                "{{childId}}"
+              ]
+            },
+            "description": "跑完先删子类目，再手动把 05-2 的 id 换成 {{rootId}} 再发一次。要彻底清干净（含软删行）用 SQL：DELETE FROM skill_db.t_skill_category WHERE id IN ({{rootId}}, {{childId}});"
+          },
+          "response": []
+        },
+        {
+          "name": "05-2 删除根类目（子类目删掉后再跑）",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('业务成功 code=200', function () {",
+                  "    pm.expect([200, 404]).to.include(pm.response.json().code);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/service/category/{{rootId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "service",
+                "category",
+                "{{rootId}}"
+              ]
+            },
+            "description": "前提：该类目下已经没有未删除的子类目（否则返回 400）。"
+          },
+          "response": []
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8082",
+      "type": "string"
+    },
+    {
+      "key": "userId",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "rootId",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "childId",
+      "value": "2",
+      "type": "string"
+    }
+  ]
+}

@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!--
+  放位说明：与 Mapper 接口同包同名，MyBatis 注册接口时自动加载
+  （mapper-locations 只配了 classpath:mapper/**/*.xml，覆盖不到本路径）。
+-->
+<mapper namespace="com.skillhelper.service.mapper.TSkillInfoMapper">
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO t_skill_info (user_id, category_id, skill_title, skill_desc, price, cover_img,
+                                  status, is_deleted, create_time, update_time)
+        VALUES (#{userId}, #{categoryId}, #{skillTitle}, #{skillDesc}, #{price}, #{coverImg},
+                #{status}, #{isDeleted}, #{createTime}, #{updateTime})
+    </insert>
+
+    <!-- 部分更新：只覆盖非 null 字段；WHERE 带 user_id 防止改到别人的技能 -->
+    <update id="update">
+        UPDATE t_skill_info
+        <set>
+            <if test="categoryId != null">category_id = #{categoryId},</if>
+            <if test="skillTitle != null">skill_title = #{skillTitle},</if>
+            <if test="skillDesc != null">skill_desc = #{skillDesc},</if>
+            <if test="price != null">price = #{price},</if>
+            <if test="coverImg != null">cover_img = #{coverImg},</if>
+            <if test="status != null">status = #{status},</if>
+            update_time = #{updateTime}
+        </set>
+        WHERE id = #{id} AND user_id = #{userId} AND is_deleted = 0
+    </update>
+
+    <select id="selectById" resultType="com.skillhelper.service.entity.TSkillInfo">
+        SELECT id, user_id, category_id, skill_title, skill_desc, price, cover_img,
+               status, is_deleted, create_time, update_time
+        FROM t_skill_info
+        WHERE id = #{id} AND is_deleted = 0
+    </select>
+
+    <update id="logicDelete">
+        UPDATE t_skill_info SET is_deleted = 1, update_time = NOW()
+        WHERE id = #{id} AND user_id = #{userId} AND is_deleted = 0
+    </update>
+
+    <update id="logicRecover">
+        UPDATE t_skill_info SET is_deleted = 0, update_time = NOW()
+        WHERE id = #{id} AND user_id = #{userId} AND is_deleted = 1
+    </update>
+
+    <!-- 分页条件抽成片段，list 与 count 复用，避免两边条件写歪导致「有数据但总数为 0」 -->
+    <sql id="skillPageWhere">
+        is_deleted = 0
+        AND user_id = #{userId}
+        <if test="categoryId != null">AND category_id = #{categoryId}</if>
+        <if test="status != null">AND status = #{status}</if>
+        <if test="keyword != null and keyword != ''">
+            AND skill_title LIKE CONCAT('%', #{keyword}, '%')
+        </if>
+    </sql>
+
+    <select id="selectSkillPage" resultType="com.skillhelper.service.vo.TSkillInfoVo">
+        SELECT id, user_id, category_id, skill_title, skill_desc, price, cover_img,
+               status, is_deleted, create_time, update_time
+        FROM t_skill_info
+        WHERE <include refid="skillPageWhere"/>
+        ORDER BY create_time DESC, id DESC
+        LIMIT #{offset}, #{pageSize}
+    </select>
+
+    <select id="selectSkillTotal" resultType="java.lang.Long">
+        SELECT COUNT(*) FROM t_skill_info
+        WHERE <include refid="skillPageWhere"/>
+    </select>
+</mapper>

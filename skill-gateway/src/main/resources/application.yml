@@ -13,7 +13,7 @@ spring:
         - id: skill-user-route
           uri: lb://skill-user # lb代表负载均衡，从nacos拿服务实例
           predicates:
-            - Path=/user/**
+            - Path=/user/**,/role/**
         # 技能服务
         - id: skill-service-route
           uri: lb://skill-service

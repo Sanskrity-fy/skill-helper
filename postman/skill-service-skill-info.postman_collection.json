@@ -1,0 +1,970 @@
+{
+  "info": {
+    "_postman_id": "8a41f0c9-77b3-4d5e-9c02-1b6f4d2ea913",
+    "name": "skill-service 技能发布（卖家端）",
+    "description": "skill-service 技能发布（t_skill_info）接口测试集。\n\n## 权限模型（两层，都在服务端）\n1. **角色**：接口标注 @RequiresPermission(\"skill:publish\")，该权限码在 user_db 里只授给 provider（卖家）角色；Service 里还会再显式判断角色码 provider。\n2. **归属**：userId 一律取自登录身份，DTO 不接受 userId；update/delete/recover 的 SQL 条件里也带 user_id。别人的技能返回 403「只能操作自己发布的技能」。\n\n## 前置条件\n1. 服务已启动：skill-user（8081）+ skill-service（8082），且本次改动的代码已重新编译启动。\n   - 新增了 skill-user 的 /internal/auth/{userId}，skill-service 通过 Feign 调它拿角色码；如果只重启了 skill-service 没重启 skill-user，所有需要权限的接口都会 403（fail-closed 的预期行为）。\n2. 需要一个**卖家账号**：t_user_role 里把 provider 角色绑到你的测试用户，例如\n   INSERT IGNORE INTO user_db.t_user_role (user_id, role_id, is_deleted, create_time)\n   SELECT 1, id, 0, NOW() FROM user_db.t_role WHERE role_code = 'provider';\n3. 需要至少一个**启用中的类目**：可用 admin 账号调 POST /service/category/add 建，或直接用 GET /service/category/list 看现成的。\n4. 封面图上传需要 OSS 密钥可用（aliyun.oss.accessKeyId/Secret）。密钥不对会返回 code=5001 且 msg 提示 OSS 拒绝上传。\n\n## 访问方式\n- 直连服务端口（本集合默认）：baseUrl=http://127.0.0.1:8082，必须手工加请求头 X-User-Id（网关才会注入该头）。\n- 走网关：baseUrl=http://127.0.0.1:8080，改用 Authorization: Bearer {{token}}。\n\n## 变量链\n01-1 查类目 → 存 {{categoryId}}；02-1 上传封面 → 存 {{coverImg}}；03-1 发布 → 03-2 分页 → 存 {{skillId}}；后续 04/06 用 {{skillId}}。\n\n## 越权用例的前提\n05 文件夹里用的是另一个用户 {{otherSellerUserId}}。要真正测出「归属校验」而不是「角色校验」，这个用户**也必须是卖家**，否则会先被角色拦住（同样是 403，但原因不同，看 msg 可区分）。\n\n## 数据清理\nDELETE FROM skill_db.t_skill_info WHERE user_id = {{sellerUserId}};\n-- 临时绑的卖家角色用完记得解绑：\nDELETE FROM user_db.t_user_role WHERE user_id = {{sellerUserId}} AND role_id = (SELECT id FROM user_db.t_role WHERE role_code='provider');",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "01 准备（类目）",
+      "item": [
+        {
+          "name": "01-1 查启用中的类目（公开接口，保存 categoryId）",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('业务成功 code=200', function () {",
+                  "    pm.expect(pm.response.json().code).to.eql(200);",
+                  "});",
+                  "var list = pm.response.json().data || [];",
+                  "pm.test('至少有一个启用类目（没有就先建一个）', function () {",
+                  "    pm.expect(list.length).to.be.above(0);",
+                  "});",
+                  "if (list.length > 0) {",
+                  "    pm.collectionVariables.set('categoryId', list[0].id);",
+                  "    console.log('categoryId = ' + list[0].id + ' (' + list[0].categoryName + ')');",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/service/category/list",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "service",
+                "category",
+                "list"
+              ]
+            },
+            "description": "发布技能前要先选类目。这个接口不需要任何权限（类目是公开字典数据），只返回 status=1 且未删除的类目。"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "02 封面图（OSS）",
+      "item": [
+        {
+          "name": "02-1 上传封面（保存 coverImg）",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('业务成功 code=200', function () {",
+                  "    pm.expect(pm.response.json().code).to.eql(200);",
+                  "});",
+                  "var url = pm.response.json().data;",
+                  "pm.test('返回的是 OSS 图片地址', function () {",
+                  "    pm.expect(url).to.be.a('string');",
+                  "    pm.expect(url).to.include('skill/cover/');",
+                  "});",
+                  "pm.collectionVariables.set('coverImg', url);",
+                  "console.log('coverImg = ' + url);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{sellerUserId}}",
+                "description": "直连服务端口时必须手工带；走网关时删掉"
+              }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": [],
+                  "description": "选一张 5MB 以内的图片（jpg/jpeg/png/webp/gif/bmp），目录会落在 skill/cover/<uuid>.<后缀>"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/service/skill/uploadCover",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "service",
+                "skill",
+                "uploadCover"
+              ]
+            },
+            "description": "只负责把图传到 OSS 并返回 url，不写库；url 交给 03-1 的 coverImg 字段。这样「先传图看预览、再提交表单」的交互也能用。"
+          },
+          "response": []
+        },
+        {
+          "name": "02-2 上传非图片（应 400）",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('后缀白名单拦截，code=400', function () {",
+                  "    pm.expect(pm.response.json().code).to.eql(400);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{sellerUserId}}"
+              }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": [],
+                  "description": "随便选一个非图片文件（如 .txt/.exe）验证白名单"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/service/skill/uploadCover",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "service",
+                "skill",
+                "uploadCover"
+              ]
+            },
+            "description": "期望：{\"code\":400,\"msg\":\"只支持 ... 格式的图片\"}。不加白名单等于对公网开放任意文件上传。"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "03 发布与查询",
+      "item": [
+        {
+          "name": "03-1 发布技能（status 固定 0 待审核）",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('业务成功 code=200', function () {",
+                  "    pm.expect(pm.response.json().code).to.eql(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{sellerUserId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"categoryId\": {{categoryId}},\n    \"skillTitle\": \"PPT 代做（10 页以内）\",\n    \"skillDesc\": \"含排版、配图、动画，交付可编辑源文件\",\n    \"price\": 199.00,\n    \"coverImg\": \"{{coverImg}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/service/skill/add",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "service",
+                "skill",
+                "add"
+              ]
+            },
+            "description": "userId 取登录身份，status 由服务端强制为 0（待审核）—— 卖家不能自己一发布就上架，审核归管理端 skill:audit。返回体里没有 id，id 从 03-2 分页里取。"
+          },
+          "response": []
+        },
+        {
+          "name": "03-2 分页查自己的技能（保存 skillId）",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('业务成功 code=200', function () {",
+                  "    pm.expect(pm.response.json().code).to.eql(200);",
+                  "});",
+                  "var d = pm.response.json().data;",
+                  "pm.test('分页结构完整', function () {",
+                  "    pm.expect(d).to.have.property('records');",
+                  "    pm.expect(d).to.have.property('total');",
+                  "});",
+                  "pm.test('只返回自己的技能', function () {",
+                  "    var me = Number(pm.collectionVariables.get('sellerUserId'));",
+                  "    (d.records || []).forEach(function (r) {",
+                  "        pm.expect(r.userId).to.eql(me);",
+                  "    });",
+                  "});",
+                  "if (d.records && d.records.length > 0) {",
+                  "    pm.collectionVariables.set('skillId', d.records[0].id);",
+                  "    console.log('skillId = ' + d.records[0].id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{sellerUserId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/service/skill/page?pageNum=1&pageSize=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "service",
+                "skill",
+                "page"
+              ],
+              "query": [
+                {
+                  "key": "pageNum",
+                  "value": "1"
+                },
+                {
+                  "key": "pageSize",
+                  "value": "10"
+                }
+              ]
+            },
+            "description": "分页永远被限制在当前登录用户名下，不存在「传 userId 查别人」的参数。"
+          },
+          "response": []
+        },
+        {
+          "name": "03-3 按 id 查自己的技能",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('业务成功 code=200', function () {",
+                  "    pm.expect(pm.response.json().code).to.eql(200);",
+                  "});",
+                  "pm.test('字段完整且归属正确', function () {",
+                  "    var d = pm.response.json().data;",
+                  "    pm.expect(d).to.have.property('skillTitle');",
+                  "    pm.expect(d).to.have.property('price');",
+                  "    pm.expect(d).to.have.property('status');",
+                  "    pm.expect(d.userId).to.eql(Number(pm.collectionVariables.get('sellerUserId')));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{sellerUserId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/service/skill/{{skillId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "service",
+                "skill",
+                "{{skillId}}"
+              ]
+            },
+            "description": "{{skillId}} 由 03-2 保存，也可手工填真实 id。"
+          },
+          "response": []
+        },
+        {
+          "name": "03-4 发布——类目不存在（应 400）",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('类目校验，code=400', function () {",
+                  "    pm.expect(pm.response.json().code).to.eql(400);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{sellerUserId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"categoryId\": 999999,\n    \"skillTitle\": \"类目不存在的技能\",\n    \"price\": 10.00\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/service/skill/add",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "service",
+                "skill",
+                "add"
+              ]
+            },
+            "description": "期望：{\"code\":400,\"msg\":\"类目不存在或已删除\"}"
+          },
+          "response": []
+        },
+        {
+          "name": "03-5 发布——单价为 0（应 400）",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('价格校验，code=400', function () {",
+                  "    pm.expect(pm.response.json().code).to.eql(400);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{sellerUserId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"categoryId\": {{categoryId}},\n    \"skillTitle\": \"免费技能\",\n    \"price\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/service/skill/add",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "service",
+                "skill",
+                "add"
+              ]
+            },
+            "description": "期望：{\"code\":400,\"msg\":\"单价必须大于0\"}"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "04 修改",
+      "item": [
+        {
+          "name": "04-1 改名 + 改价 + 下架（部分更新）",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('业务成功 code=200', function () {",
+                  "    pm.expect(pm.response.json().code).to.eql(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{sellerUserId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"id\": {{skillId}},\n    \"skillTitle\": \"PPT 代做（精修版）\",\n    \"price\": 299.50,\n    \"status\": 2\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/service/skill/update",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "service",
+                "skill",
+                "update"
+              ]
+            },
+            "description": "只传要改的字段，skillDesc/categoryId/coverImg 不会被写成 NULL。status：0 待审核 1 上架 2 下架。"
+          },
+          "response": []
+        },
+        {
+          "name": "04-2 换封面（旧图会被删掉）",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('业务成功 code=200', function () {",
+                  "    pm.expect(pm.response.json().code).to.eql(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{sellerUserId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"id\": {{skillId}},\n    \"coverImg\": \"{{coverImg}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/service/skill/update",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "service",
+                "skill",
+                "update"
+              ]
+            },
+            "description": "重跑 02-1 拿一个新 url，再把这里换成新 url，就切换到「换封面」场景：服务端先落库成功再删旧图（顺序反了更新失败会让用户丢封面）。"
+          },
+          "response": []
+        },
+        {
+          "name": "04-3 改不存在的 id（应 404）",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('不存在，code=404', function () {",
+                  "    pm.expect(pm.response.json().code).to.eql(404);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{sellerUserId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"id\": 999999,\n    \"skillTitle\": \"改不存在的技能\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/service/skill/update",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "service",
+                "skill",
+                "update"
+              ]
+            },
+            "description": "期望：{\"code\":404,\"msg\":\"技能不存在\"}"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "05 越权与角色",
+      "item": [
+        {
+          "name": "05-1 非卖家角色访问（应 403）",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('非卖家被拦，code=403', function () {",
+                  "    pm.expect(pm.response.json().code).to.eql(403);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{customerUserId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/service/skill/page?pageNum=1&pageSize=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "service",
+                "skill",
+                "page"
+              ],
+              "query": [
+                {
+                  "key": "pageNum",
+                  "value": "1"
+                },
+                {
+                  "key": "pageSize",
+                  "value": "10"
+                }
+              ]
+            },
+            "description": "{{customerUserId}} 要填一个**没有** provider 角色的用户（例如只绑了 customer 的账号）。期望 403；msg 是「无权限访问」（@RequiresPermission 拦截）或「只有卖家(provider)角色才能发布和管理技能」（Service 角色校验拦截）。"
+          },
+          "response": []
+        },
+        {
+          "name": "05-2 查别人的技能（应 403 只能操作自己的）",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('归属校验，code=403', function () {",
+                  "    pm.expect(pm.response.json().code).to.eql(403);",
+                  "});",
+                  "pm.test('报错说明是归属问题', function () {",
+                  "    pm.expect(pm.response.json().msg).to.include('自己');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{otherSellerUserId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/service/skill/{{skillId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "service",
+                "skill",
+                "{{skillId}}"
+              ]
+            },
+            "description": "{{otherSellerUserId}} 也必须是卖家，否则会先被角色拦住（同样 403，但 msg 不同）。这里验证的是「登录 id 与数据 user_id 不一致就拒绝」。"
+          },
+          "response": []
+        },
+        {
+          "name": "05-3 改别人的技能（应 403）",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('归属校验，code=403', function () {",
+                  "    pm.expect(pm.response.json().code).to.eql(403);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{otherSellerUserId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"id\": {{skillId}},\n    \"price\": 0.01\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/service/skill/update",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "service",
+                "skill",
+                "update"
+              ]
+            },
+            "description": "除了 Service 层的归属判断，update/delete 的 SQL 里也带 user_id，属于双重保险。"
+          },
+          "response": []
+        },
+        {
+          "name": "05-4 删别人的技能（应 403）",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('归属校验，code=403', function () {",
+                  "    pm.expect(pm.response.json().code).to.eql(403);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{otherSellerUserId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/service/skill/{{skillId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "service",
+                "skill",
+                "{{skillId}}"
+              ]
+            },
+            "description": "期望：{\"code\":403,\"msg\":\"只能操作自己发布的技能\"}"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "06 删除与恢复",
+      "item": [
+        {
+          "name": "06-1 逻辑删除自己的技能",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('业务成功 code=200', function () {",
+                  "    pm.expect(pm.response.json().code).to.eql(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{sellerUserId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/service/skill/{{skillId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "service",
+                "skill",
+                "{{skillId}}"
+              ]
+            },
+            "description": "逻辑删除（is_deleted=1）并同时删除 OSS 封面图，避免桶里堆垃圾。"
+          },
+          "response": []
+        },
+        {
+          "name": "06-2 删后按 id 查询（应 404）",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('已删除，code=404', function () {",
+                  "    pm.expect(pm.response.json().code).to.eql(404);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{sellerUserId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/service/skill/{{skillId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "service",
+                "skill",
+                "{{skillId}}"
+              ]
+            },
+            "description": "期望：{\"code\":404,\"msg\":\"技能不存在\"}"
+          },
+          "response": []
+        },
+        {
+          "name": "06-3 恢复自己的技能",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('业务成功 code=200', function () {",
+                  "    pm.expect(pm.response.json().code).to.eql(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{sellerUserId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/service/skill/recover/{{skillId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "service",
+                "skill",
+                "recover",
+                "{{skillId}}"
+              ]
+            },
+            "description": "注意是 GET（沿用角色/类目模块的写法）。恢复后 06-2 又能查到；但封面图在删除时已清掉，需要重新上传后 update 一次。"
+          },
+          "response": []
+        },
+        {
+          "name": "06-4 恢复未删除的技能（应 404）",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('未删除，code=404', function () {",
+                  "    pm.expect(pm.response.json().code).to.eql(404);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{sellerUserId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/service/skill/recover/{{skillId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "service",
+                "skill",
+                "recover",
+                "{{skillId}}"
+              ]
+            },
+            "description": "logicRecover 的条件是 is_deleted = 1，已经恢复过就影响 0 行，返回「技能不存在、未被删除或不属于你」。"
+          },
+          "response": []
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8082",
+      "type": "string"
+    },
+    {
+      "key": "sellerUserId",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "otherSellerUserId",
+      "value": "3",
+      "type": "string"
+    },
+    {
+      "key": "customerUserId",
+      "value": "2",
+      "type": "string"
+    },
+    {
+      "key": "categoryId",
+      "value": "6",
+      "type": "string"
+    },
+    {
+      "key": "skillId",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "coverImg",
+      "value": "",
+      "type": "string"
+    }
+  ]
+}

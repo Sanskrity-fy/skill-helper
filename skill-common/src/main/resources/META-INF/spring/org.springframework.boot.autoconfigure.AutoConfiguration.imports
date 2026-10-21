@@ -1,3 +1,4 @@
 com.skillhelper.common.exception.GlobalExceptionHandlerAutoConfiguration
 com.skillhelper.common.auth.JwtAutoConfiguration
 com.skillhelper.common.auth.AuthWebMvcAutoConfiguration
+com.skillhelper.common.oss.OssAutoConfiguration

@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.skillhelper.common.auth.JwtUtil;
 import com.skillhelper.common.auth.UserContext;
 import com.skillhelper.common.exception.BizException;
+import com.skillhelper.common.oss.OssUtil;
 import com.skillhelper.common.result.ResultCode;
 import com.skillhelper.user.auth.DbPermissionProvider;
 import com.skillhelper.user.dto.LoginDto;
@@ -14,7 +15,6 @@ import com.skillhelper.user.entity.TUserRole;
 import com.skillhelper.user.mapper.TUserMapper;
 import com.skillhelper.user.mapper.TUserRoleMapper;
 import com.skillhelper.user.service.TUserService;
-import com.skillhelper.user.util.OssUtil;
 import com.skillhelper.user.vo.LoginVo;
 import jakarta.annotation.Resource;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -145,10 +145,14 @@ public class TUserServiceImpl extends ServiceImpl<TUserMapper, TUser> implements
         if(oldAvatar != null && !oldAvatar.isEmpty()){
             ossUtil.deleteFile(oldAvatar);
         }
-        //3. 上传新头像到OSS拿到url
-        String avatarUrl = ossUtil.uploadAvatar(file);
+        //3. 上传新头像到OSS拿到url（OssUtil 已上提到 skill-common，目录用 avatar）
+        String avatarUrl = ossUtil.upload(file, "avatar");
         //4. 更新数据库avatar字段
         user.setAvatar(avatarUrl);
+        // 必须显式写 now()：updateById 是「全字段覆盖」，会把上面 selectById 查出来的
+        // 旧 updateTime 原样拼进 SET，显式赋值优先于建表时的 ON UPDATE CURRENT_TIMESTAMP，
+        // 结果就是换头像后 update_time 一直停在旧值（排查时很容易误判成「没更新成功」）。
+        user.setUpdateTime(LocalDateTime.now());
         userMapper.updateById(user);
         return avatarUrl;
     }

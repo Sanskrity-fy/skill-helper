@@ -26,15 +26,38 @@ spring:
       port: 6379
       password: ${redis.password}
       database: 0
+  # 文件上传大小限制（SpringBoot3 默认 1MB，技能封面放宽到 5MB）
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 5MB
   config:
     import: optional:application-dev-secret.yml
+
+# OSS配置（封面图上传）
+# OssUtil 和 OSS 客户端由 skill-common 的 OssAutoConfiguration 自动装配，
+# 本服务只要提供 aliyun.oss.* 这四项就会拥有 Bean；密钥来自 application-dev-secret.yml。
+aliyun:
+  oss:
+    endpoint: oss-cn-shenzhen.aliyuncs.com
+    accessKeyId: ${aliyun.oss.accessKeyId}
+    accessKeySecret: ${aliyun.oss.accessKeySecret}
+    bucketName: skill-helper
+
 # mybatis-plus配置
 mybatis-plus:
+  # 注意：Mapper XML 实际放在 resources/com/skillhelper/service/mapper/ 下（与接口同包同名），
+  # 由 MyBatis 注册接口时自动加载，本配置只兜住 com/skillhelper/mapper 风格的新文件。
   mapper-locations: classpath:mapper/**/*.xml
-  type-aliases-package: com.skillhelper.user.entity
+  type-aliases-package: com.skillhelper.service.entity
   configuration:
     map-underscore-to-camel-case: true
     log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+
+# 服务间调用配置
+skillhelper:
+  # user 服务地址：留空走 Nacos 服务发现；本地不想起 Nacos 时可填 http://127.0.0.1:8081
+  user-service-url:
 
 # 服务端口
 # address: 127.0.0.1 —— 只监听回环地址，本端口【不对外暴露】，

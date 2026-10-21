@@ -47,5 +47,16 @@
             <version>0.12.5</version>
             <scope>runtime</scope>
         </dependency>
+        <!--
+          阿里云OSS SDK V1（SpringBoot3 + JDK21 兼容）。
+          放在 common 而不是各业务模块：头像、技能封面等都要上传图片，
+          公共模块统一带一次依赖，业务模块直接注入 OssUtil 即可，不用各自配 pom。
+          未配置 aliyun.oss.* 的服务不会有任何 OSS Bean，见 OssAutoConfiguration。
+        -->
+        <dependency>
+            <groupId>com.aliyun.oss</groupId>
+            <artifactId>aliyun-sdk-oss</artifactId>
+            <version>3.18.4</version>
+        </dependency>
     </dependencies>
 </project>

@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!--
+  放位说明：本文件与 Mapper 接口同包同名，MyBatis 注册接口时会自动加载
+  （mapper-locations 只配了 classpath:mapper/**/*.xml，覆盖不到本路径）。
+  与 skill-user 的 TRoleMapper.xml 保持同一约定，改路径时两处一起改，否则会
+  出现 Invalid bound statement。
+-->
+<mapper namespace="com.skillhelper.service.mapper.TSkillCategoryMapper">
+
+    <insert id="insert">
+        INSERT INTO t_skill_category (category_name, parent_id, sort, status, is_deleted, create_time, update_time)
+        VALUES (#{categoryName}, #{parentId}, #{sort}, #{status}, #{isDeleted}, #{createTime}, #{updateTime})
+    </insert>
+
+    <!-- 部分更新：只覆盖传了值的字段；update_time 每次必改 -->
+    <update id="update">
+        UPDATE t_skill_category
+        <set>
+            <if test="categoryName != null">category_name = #{categoryName},</if>
+            <if test="parentId != null">parent_id = #{parentId},</if>
+            <if test="sort != null">sort = #{sort},</if>
+            <if test="status != null">status = #{status},</if>
+            update_time = #{updateTime}
+        </set>
+        WHERE id = #{id} AND is_deleted = 0
+    </update>
+
+    <select id="selectById" resultType="com.skillhelper.service.entity.TSkillCategory">
+        SELECT id, category_name, parent_id, sort, status, is_deleted, create_time, update_time
+        FROM t_skill_category
+        WHERE id = #{id} AND is_deleted = 0
+    </select>
+
+    <update id="logicDelete">
+        UPDATE t_skill_category SET is_deleted = 1, update_time = NOW() WHERE id = #{id} AND is_deleted = 0
+    </update>
+
+    <update id="logicRecover">
+        UPDATE t_skill_category SET is_deleted = 0, update_time = NOW() WHERE id = #{id} AND is_deleted = 1
+    </update>
+
+    <!-- 分页条件写成一个 sql 片段，供 list 与 count 复用：
+         两处条件一旦不一致，就会出现「有数据但总数为 0」这类翻页错乱 -->
+    <sql id="categoryPageWhere">
+        is_deleted = 0
+        <if test="parentId != null">AND parent_id = #{parentId}</if>
+        <if test="status != null">AND status = #{status}</if>
+        <if test="keyword != null and keyword != ''">
+            AND category_name LIKE CONCAT('%', #{keyword}, '%')
+        </if>
+    </sql>
+
+    <!-- 带上 is_deleted：列表恒为 0，但前端可以不区分接口就拿到完整字段（VO 里有这个字段就不该返回 null） -->
+    <select id="selectCategoryPage" resultType="com.skillhelper.service.vo.TSkillCategoryVo">
+        SELECT id, category_name, parent_id, sort, status, is_deleted, create_time, update_time
+        FROM t_skill_category
+        WHERE <include refid="categoryPageWhere"/>
+        ORDER BY sort ASC, id ASC
+        LIMIT #{offset}, #{pageSize}
+    </select>
+
+    <select id="selectCategoryTotal" resultType="java.lang.Long">
+        SELECT COUNT(*) FROM t_skill_category
+        WHERE <include refid="categoryPageWhere"/>
+    </select>
+
+    <select id="countByParentId" resultType="java.lang.Long">
+        SELECT COUNT(*) FROM t_skill_category WHERE parent_id = #{parentId} AND is_deleted = 0
+    </select>
+
+    <!-- 发布技能时选类目用的下拉数据：只要启用的，排序与分页接口保持一致 -->
+    <select id="selectEnabledList" resultType="com.skillhelper.service.vo.TSkillCategoryVo">
+        SELECT id, category_name, parent_id, sort, status, is_deleted, create_time, update_time
+        FROM t_skill_category
+        WHERE is_deleted = 0 AND status = 1
+        ORDER BY sort ASC, id ASC
+    </select>
+</mapper>
