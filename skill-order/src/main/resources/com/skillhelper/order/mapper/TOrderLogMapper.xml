@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.skillhelper.order.mapper.TOrderLogMapper">
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO t_order_log (order_id, order_no, before_status, after_status, operate_desc,
+                                 operator, create_time)
+        VALUES (#{orderId}, #{orderNo}, #{beforeStatus}, #{afterStatus}, #{operateDesc},
+                #{operator}, #{createTime})
+    </insert>
+
+    <select id="selectByOrderId" resultType="com.skillhelper.order.entity.TOrderLog">
+        SELECT id, order_id, order_no, before_status, after_status, operate_desc, operator, create_time
+        FROM t_order_log
+        WHERE order_id = #{orderId}
+        ORDER BY id ASC
+    </select>
+</mapper>

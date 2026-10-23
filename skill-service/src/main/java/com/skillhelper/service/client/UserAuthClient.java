@@ -26,8 +26,14 @@ import org.springframework.web.bind.annotation.PathVariable;
  *
  * 注意：这里用的是 /internal/auth 而不是 /user/xxx —— /user/** 会被网关路由，
  * 内部接口应该走没有路由的前缀，避免被外部直接调用。
+ *
+ * 注意 contextId：本服务和 UserContactClient 都指向 skill-user，
+ * 而 Feign 默认用 service name 当上下文 id，两个客户端同 id 会在启动期撞
+ * 「The bean 'skill-user.FeignClientSpecification' could not be registered」。
+ * 只要有一个服务下挂了两个客户端，就必须显式给它们不同的 contextId。
  */
-@FeignClient(name = "skill-user", path = "/internal/auth", url = "${skillhelper.user-service-url:}")
+@FeignClient(name = "skill-user", contextId = "userAuthClient",
+        path = "/internal/auth", url = "${skillhelper.user-service-url:}")
 public interface UserAuthClient {
 
     @GetMapping("/{userId}")

@@ -28,4 +28,10 @@ public interface TRoleMapper {
 
     /** 查用户拥有的角色码（t_user_role -> t_role），供登录返回与鉴权使用 */
     List<String> selectRoleCodesByUserId(@Param("userId") Long userId);
+
+    /**
+     * 按角色码批量查角色（注册页角色卡片用）。
+     * 走角色码白名单而不是「查全表再由前端过滤」：管理员角色绝不能出现在公开接口的返回里。
+     */
+    List<TRoleVo> selectByRoleCodes(@Param("roleCodes") List<String> roleCodes);
 }

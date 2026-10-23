@@ -35,6 +35,17 @@
             <artifactId>spring-cloud-starter-openfeign</artifactId>
         </dependency>
 
+        <!--
+          负载均衡：OrderPayClient 不带 url（走 Nacos 服务发现）时必须有它，
+          否则启动期抛：
+            IllegalStateException: No Feign Client for loadBalancing defined.
+            Did you forget to include spring-cloud-starter-loadbalancer?
+        -->
+        <dependency>
+            <groupId>org.springframework.cloud</groupId>
+            <artifactId>spring-cloud-starter-loadbalancer</artifactId>
+        </dependency>
+
         <!--RabbitMQ 异步PDF生成、订单延时取消-->
         <dependency>
             <groupId>org.springframework.boot</groupId>

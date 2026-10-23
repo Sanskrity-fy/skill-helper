@@ -1,0 +1,206 @@
+<template>
+  <div class="auth">
+    <aside class="auth__aside">
+      <div class="brand">
+        <span class="brand__mark">SH</span>
+        <div class="brand__text">
+          <strong style="color: #fff">skill-helper</strong>
+          <small style="color: #7d89a4">微服务技能交易平台</small>
+        </div>
+      </div>
+      <h2>先选角色，<br />再填写注册信息</h2>
+      <p>
+        角色不是写死的文案：它来自数据库 <code style="color: #9fb6ff">t_role</code>，
+        由 <code style="color: #9fb6ff">GET /user/roles/options</code> 下发，注册成功后直接写入
+        <code style="color: #9fb6ff">t_user_role</code>。
+      </p>
+      <div class="auth__points">
+        <div class="auth__point"><span>①</span><span><b>客户</b>：浏览、下单、支付、申请退款</span></div>
+        <div class="auth__point"><span>②</span><span><b>卖家</b>：发布技能、上下架、接单交付</span></div>
+        <div class="auth__point"><span>③</span><span><b>管理员</b>：不开放自助注册，由管理端分配</span></div>
+      </div>
+    </aside>
+
+    <section class="auth__panel">
+      <div class="auth__card">
+        <h1>注册</h1>
+        <p class="auth__sub">第一步选择你的身份，第二步填写账号信息</p>
+
+        <div class="field__label" style="margin-bottom: 8px">选择角色<span class="req">*</span></div>
+
+        <div v-if="loadingRoles" class="loading">正在读取可选角色…</div>
+        <div v-else-if="roleError" class="alert alert--danger" style="margin-bottom: 16px">
+          {{ roleError }}
+          <div class="row" style="margin-top: 10px">
+            <button type="button" class="btn btn--ghost btn--sm" @click="loadRoles">重试</button>
+          </div>
+        </div>
+        <div v-else-if="!roleCards.length" class="alert alert--warn" style="margin-bottom: 16px">
+          后端没有返回可注册角色。请确认 user_db.t_role 里存在
+          <code>customer</code> / <code>provider</code> 两条未删除的角色。
+        </div>
+
+        <div v-if="roleCards.length" class="role-picker">
+          <button
+            v-for="role in roleCards"
+            :key="role.id"
+            type="button"
+            class="role-card"
+            :class="{ 'role-card--active': form.roleId === role.id }"
+            @click="form.roleId = role.id"
+          >
+            <span class="role-card__icon">{{ ROLE_CODE_ICON[role.roleCode] || '👤' }}</span>
+            <span class="role-card__title">{{ role.roleName }}</span>
+            <span class="role-card__desc">
+              {{ ROLE_CODE_DESC[role.roleCode] || role.description || role.roleCode }}
+            </span>
+          </button>
+        </div>
+
+        <form @submit.prevent="submit">
+          <div class="field">
+            <label class="field__label" for="reg-username">账号<span class="req">*</span></label>
+            <input
+              id="reg-username"
+              v-model.trim="form.username"
+              class="input"
+              autocomplete="username"
+              placeholder="登录用的账号，建议英文+数字"
+            />
+          </div>
+
+          <div class="field">
+            <label class="field__label" for="reg-phone">手机号<span class="req">*</span></label>
+            <input
+              id="reg-phone"
+              v-model.trim="form.phone"
+              class="input"
+              inputmode="numeric"
+              maxlength="11"
+              placeholder="11 位手机号，如 13800138000"
+            />
+            <span class="field__hint">手机号不能与已注册的重复</span>
+          </div>
+
+          <div class="field">
+            <label class="field__label" for="reg-password">密码<span class="req">*</span></label>
+            <input
+              id="reg-password"
+              v-model="form.password"
+              class="input"
+              type="password"
+              autocomplete="new-password"
+              placeholder="至少 6 位"
+            />
+          </div>
+
+          <div class="field">
+            <label class="field__label" for="reg-password2">确认密码<span class="req">*</span></label>
+            <input
+              id="reg-password2"
+              v-model="form.confirmPassword"
+              class="input"
+              type="password"
+              autocomplete="new-password"
+              placeholder="再输入一次密码"
+            />
+          </div>
+          <button class="btn btn--block" type="submit" :disabled="loading || !roleCards.length">
+            {{ loading ? '提交中…' : currentRole ? `注册为${currentRole.roleName}` : '请先选择角色' }}
+          </button>
+        </form>
+
+        <p class="auth__foot">已有账号？<RouterLink to="/login">返回登录</RouterLink></p>
+      </div>
+    </section>
+  </div>
+</template>
+
+<script setup>
+import { computed, onMounted, reactive, ref } from 'vue'
+import { RouterLink, useRouter } from 'vue-router'
+import { listRegisterRoles, register } from '../api/user'
+import { ROLE_CODE_DESC, ROLE_CODE_ICON, SELF_REGISTER_ROLE_CODES } from '../utils/constants'
+import { toast, toastError } from '../utils/toast'
+
+const router = useRouter()
+
+const roles = ref([])
+const loadingRoles = ref(false)
+const loading = ref(false)
+const roleError = ref('')
+
+const form = reactive({
+  roleId: null,
+  username: '',
+  phone: '',
+  password: '',
+  confirmPassword: ''
+})
+
+/** 后端按白名单返回，这里再按固定顺序排一次，保证「客户」排在第一位 */
+const roleCards = computed(() => {
+  const order = new Map(SELF_REGISTER_ROLE_CODES.map((code, index) => [code, index]))
+  return [...roles.value].sort(
+    (a, b) => (order.get(a.roleCode) ?? 99) - (order.get(b.roleCode) ?? 99)
+  )
+})
+
+const currentRole = computed(() => roles.value.find((r) => r.id === form.roleId) || null)
+
+async function loadRoles() {
+  loadingRoles.value = true
+  roleError.value = ''
+  try {
+    roles.value = (await listRegisterRoles()) ?? []
+    // 默认选中第一个（客户），少一次点击
+    if (!form.roleId && roles.value.length) {
+      form.roleId = roleCards.value[0].id
+    }
+  } catch (e) {
+    roles.value = []
+    roleError.value =
+      e?.message ||
+      '可选角色加载失败。请确认 skill-user 已启动，且网关白名单包含 /user/roles/options'
+  } finally {
+    loadingRoles.value = false
+  }
+}
+
+/** 前端先挡一遍，规则与 RegisterDto 上的注解保持一致，避免白跑一次请求 */
+function validate() {
+  if (!form.roleId) return '请选择角色'
+  if (!form.username) return '账号不能为空'
+  if (!form.password) return '密码不能为空'
+  if (form.password.length < 6) return '密码至少 6 位'
+  if (form.password !== form.confirmPassword) return '两次输入的密码不一致'
+  if (!form.phone) return '手机号不能为空'
+  if (!/^1[3-9]\d{9}$/.test(form.phone)) return '手机号格式不正确'
+  return ''
+}
+
+async function submit() {
+  const message = validate()
+  if (message) {
+    toast.warn(message)
+    return
+  }
+  loading.value = true
+  try {
+    await register({
+      username: form.username,
+      password: form.password,
+      phone: form.phone,
+      roleId: form.roleId
+    })
+    toast.success('注册成功，请使用新账号登录')
+    router.replace({ path: '/login', query: { username: form.username } })
+  } catch (e) {
+    toastError(e, '注册失败')
+  } finally {
+    loading.value = false
+  }
+}
+
+onMounted(loadRoles)
+</script>

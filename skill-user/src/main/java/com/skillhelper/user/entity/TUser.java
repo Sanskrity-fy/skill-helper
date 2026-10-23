@@ -17,14 +17,24 @@ import java.time.LocalDateTime;
  * @project skill-helper
  * @fileName TUser.java
  */
+/**
+ * 用户实体。
+ *
+ * 注意：这里【没有】userType 字段。
+ * 早期版本用 t_user.user_type(1普通用户/2技能服务商) 区分身份，但那份数据和
+ * t_user_role 是两套事实来源，很容易脱节（注册只写 user_type、不写 t_user_role，
+ * 结果"服务商"调不通 skill-service，因为它只认 provider 角色码）。
+ * 现在身份统一由「用户 ↔ 角色」这张关联表表达，注册时就把选中的角色写进 t_user_role。
+ * 对应的 DDL 见 sql/drop_user_type.sql。
+ */
 @Data
 @TableName("t_user")
 public class TUser {
-    /*主键id*/
+    /**主键id*/
     @TableId(type = IdType.AUTO)
     private Long id;
 
-    /*用户账号*/
+    /**用户账号*/
     private String username;
 
     /**
@@ -35,28 +45,25 @@ public class TUser {
     @JsonIgnore
     private String password;
 
-    /*手机号*/
+    /**手机号*/
     private String phone;
 
-    /*头像*/
+    /**头像*/
     private String avatar;
 
-    /*真实姓名*/
+    /**真实姓名*/
     private String realName;
 
-    /*用户类型(1普通用户 2技能服务商)*/
-    private Integer userType;
-
-    /*账户状态(0禁用 1正常)*/
+    /**账户状态(0禁用 1正常)*/
     private Integer status;
 
-    /*逻辑删除(0正常 1删除)*/
+    /**逻辑删除(0正常 1删除)*/
     @TableLogic(value = "0", delval = "1")
-    private Integer isDeleted;
+        private Integer isDeleted;
 
-    /*创建时间*/
+    /**创建时间*/
     private LocalDateTime createTime;
 
-    /*更新时间*/
+    /**更新时间*/
     private LocalDateTime updateTime;
 }

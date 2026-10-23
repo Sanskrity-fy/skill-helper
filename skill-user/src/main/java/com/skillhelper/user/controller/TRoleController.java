@@ -72,8 +72,10 @@ public class TRoleController {
     }
     /**
      * 逻辑恢复角色
+     *
+     * 用 PUT 而不是 GET：这个接口会改数据，GET 会被浏览器预取/爬虫/误点链接触发。
      */
-    @GetMapping("/recover/{id}")
+    @PutMapping("/recover/{id}")
     public Result<Void> recoverRole(@PathVariable("id") Long id) {
         tRoleService.recoverRole(id);
         return Result.success();

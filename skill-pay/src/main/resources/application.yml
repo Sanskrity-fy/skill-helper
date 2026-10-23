@@ -24,12 +24,43 @@ spring:
     port: 5672
     username: ${rabbitmq.username}
     password: ${rabbitmq.password}
+    # 3 秒连不上就失败：本地没装 MQ 时不要让支付回调卡 30 秒才降级
+    connection-timeout: 3s
+    listener:
+      simple:
+        default-requeue-rejected: false
+        # 队列不存在不算致命错误（两个服务谁先启动都能建拓扑）
+        missing-queues-fatal: false
+        # 没装 RabbitMQ 时不要每 5 秒重连刷日志
+        recovery-interval: 30s
   config:
     import: optional:application-dev-secret.yml
+
+# 支付宝沙箱配置
+# app-id / private-key / alipay-public-key 放在 application-dev-secret.yml（已被 .gitignore 忽略），
+# 这里只写不敏感的部分。缺任意一项时支付接口会返回「支付宝沙箱未配置」，其它功能不受影响。
+alipay:
+  app-id: ${alipay.app-id}
+  private-key: ${alipay.private-key}
+  alipay-public-key: ${alipay.alipay-public-key}
+  # 新沙箱网关；老沙箱是 https://openapi.alipaydev.com/gateway.do
+  gateway-url: https://openapi-sandbox.dl.alipaydev.com/gateway.do
+  sign-type: RSA2
+  # 异步通知必须公网可达（本地开发只能内网穿透）；收不到时走「主动查询」兜底
+  notify-url: http://127.0.0.1:8080/pay/alipay/notify
+  # 支付完成后浏览器会跳回这里（前端页面）
+  return-url: http://127.0.0.1:5273/pay-result
+  subject-prefix: 技能订单
+
 # 只监听回环地址：本端口不对外暴露，只能被同机网关(8080)访问
 server:
   address: 127.0.0.1
   port: 8085
+
+# 服务间调用配置
+skillhelper:
+  # skill-order 地址：留空走 Nacos 服务发现；本地不想起 Nacos 时可填 http://127.0.0.1:8083
+  order-service-url:
 
 mybatis-plus:
   mapper-locations: classpath:mapper/**/*.xml

@@ -1,0 +1,21 @@
+-- =====================================================================
+-- 删除 t_user.user_type 字段
+--
+-- 背景：
+--   t_user.user_type(1普通用户 2技能服务商) 与 t_user_role 是两套身份事实来源，
+--   注册时只写 user_type、不写 t_user_role，结果"技能服务商"账号登录后 roles 为空，
+--   调 /service/skill/** 一律 403（skill-service 只认 provider 角色码）。
+--
+-- 现在的做法：
+--   身份只由「用户 ↔ 角色」表达。注册时前端从 GET /user/roles/options 拿到
+--   customer / provider 两个角色，选中后随 roleId 提交，后端在同一事务里写
+--   t_user + t_user_role。因此 user_type 已无任何读取方，直接删除。
+--
+-- 执行方式（先停掉 skill-user，避免它在跑的时候缓存了旧表结构）：
+--   mysql -h 127.0.0.1 -uroot -p user_db < drop_user_type.sql
+--
+-- 执行后可以用下面这条确认字段已消失：
+--   SHOW COLUMNS FROM t_user LIKE 'user_type';   -- 应返回空结果
+-- =====================================================================
+
+ALTER TABLE `t_user` DROP COLUMN `user_type`;

@@ -3,6 +3,7 @@ package com.skillhelper.service.controller;
 import com.skillhelper.common.auth.RequiresPermission;
 import com.skillhelper.common.result.Result;
 import com.skillhelper.service.dto.TSkillInfoAddDto;
+import com.skillhelper.service.dto.TSkillInfoAuditDto;
 import com.skillhelper.service.dto.TSkillInfoUpdateDto;
 import com.skillhelper.service.service.TSkillInfoService;
 import com.skillhelper.service.vo.PageVo;
@@ -84,8 +85,10 @@ public class TSkillInfoController {
 
     /**
      * 逻辑恢复自己的技能
+     *
+     * 用 PUT 而不是 GET：这个接口会改数据，GET 会被浏览器预取/爬虫/误点链接触发。
      */
-    @GetMapping("/recover/{id}")
+    @PutMapping("/recover/{id}")
     public Result<Void> recoverSkill(@PathVariable("id") Long id) {
         skillInfoService.recoverSkill(id);
         return Result.success();
@@ -117,5 +120,38 @@ public class TSkillInfoController {
     @PostMapping("/uploadCover")
     public Result<String> uploadCover(@RequestParam("file") MultipartFile file) {
         return Result.success(skillInfoService.uploadCover(file));
+    }
+
+    /* ==================== 管理端：审核（skill:audit） ==================== */
+
+    /**
+     * 审核技能：body = { id, status }，status 1 通过(上架) / 2 驳回(下架)。
+     *
+     * 方法级注解会覆盖类级注解（AuthInterceptor 先取方法注解），
+     * 所以这里的权限码是 skill:audit 而不是类上的 skill:publish ——
+     * 审核是运营动作，卖家即使有 skill:publish 也调不动。
+     */
+    @PutMapping("/audit")
+    @RequiresPermission("skill:audit")
+    public Result<Void> auditSkill(@RequestBody @Valid TSkillInfoAuditDto dto) {
+        skillInfoService.auditSkill(dto);
+        return Result.success();
+    }
+
+    /**
+     * 待审核/全部技能分页（管理端，跨用户）。
+     *
+     * 卖家侧的 /page 永远被限制在自己名下，管理端要看全平台的待审核技能，
+     * 只能另开一个接口，并且它不能用 provider 角色去卡（管理员通常不是卖家）。
+     */
+    @GetMapping("/audit/page")
+    @RequiresPermission("skill:audit")
+    public Result<PageVo<TSkillInfoVo>> getAuditPage(
+            @RequestParam("pageNum") Long pageNum,
+            @RequestParam("pageSize") Long pageSize,
+            @RequestParam(value = "categoryId", required = false) Long categoryId,
+            @RequestParam(value = "status", required = false) Integer status,
+            @RequestParam(value = "keyword", required = false) String keyword) {
+        return Result.success(skillInfoService.getAuditPage(pageNum, pageSize, categoryId, status, keyword));
     }
 }

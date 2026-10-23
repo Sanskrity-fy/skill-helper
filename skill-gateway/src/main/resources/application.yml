@@ -10,20 +10,28 @@ spring:
     gateway:
       routes:
         # 转发用户服务
+        # /permission/** 也在 skill-user 里（TPermissionController，角色授权页取权限字典用），
+        # 之前漏配导致「角色与权限」页拿不到权限列表、走网关 404，这里一并转发。
         - id: skill-user-route
           uri: lb://skill-user # lb代表负载均衡，从nacos拿服务实例
           predicates:
-            - Path=/user/**,/role/**
+            - Path=/user/**,/role/**,/permission/**
         # 技能服务
         - id: skill-service-route
           uri: lb://skill-service
           predicates:
             - Path=/service/**
         # 订单服务
+        # /order/** 是买家下单/查订单；支付相关的 /pay/** 由下面的 skill-pay 路由转发
         - id: skill-order-route
           uri: lb://skill-order
           predicates:
             - Path=/order/**
+        # 支付服务（支付宝沙箱）：发起支付、异步通知、主动查询
+        - id: skill-pay-route
+          uri: lb://skill-pay
+          predicates:
+            - Path=/pay/**
         # RAG智能客服
         - id: skill-rag-route
           uri: lb://skill-rag
@@ -42,9 +50,13 @@ jwt:
   expire-minutes: ${jwt.expire-minutes}
   issuer: ${jwt.issuer}
 
-# 免登录白名单，Ant 风格，逗号分隔。只有注册/登录不需要 token。
+# 免登录白名单，Ant 风格，逗号分隔。
+# /user/roles/options 是注册页的角色下拉（查库，只返回客户/卖家），
+# 注册页在未登录状态下就要调用它，所以必须放行。
+# /pay/alipay/notify 是支付宝服务器的异步回调，不可能带我们的 JWT；
+# 它的安全性靠验签 + app_id 校验，而不是登录态。
 auth:
-  whitelist: /user/login,/user/register
+  whitelist: /user/login,/user/register,/user/roles/options,/pay/alipay/notify
 
 server:
   port: 8080 #网关统一入口

@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!--
+  放位说明：与 Mapper 接口同包同名，MyBatis 注册接口时会自动加载
+  （mapper-locations 只配了 classpath:mapper/**/*.xml，覆盖不到本路径）。
+  与 TRoleMapper.xml 保持同一约定。
+-->
+<mapper namespace="com.skillhelper.user.mapper.TUserMapper">
+
+    <!--
+      过滤条件抽成片段，供分页与计数复用：
+      两处条件一旦写歪，就会出现「有数据但总数是 0」这类翻页错乱。
+
+      角色过滤用 EXISTS 而不是把条件写进 JOIN 的 ON：
+      写进 ON 只会让 roles 列少几个值，行还是会返回，看起来「过滤不生效」。
+    -->
+    <sql id="userPageWhere">
+        u.is_deleted = 0
+        <if test="phone != null and phone != ''">
+            AND u.phone LIKE CONCAT('%', #{phone}, '%')
+        </if>
+        <if test="roleId != null">
+            AND EXISTS (
+                SELECT 1 FROM t_user_role x
+                WHERE x.user_id = u.id AND x.role_id = #{roleId} AND x.is_deleted = 0
+            )
+        </if>
+    </sql>
+
+    <!--
+      管理端用户分页。
+
+      为什么用 LEFT JOIN + GROUP_CONCAT：
+      - LEFT JOIN 保证没有任何角色的用户也能查出来（去掉 userType 之后，
+        「没有角色」本身就是要被管理员看见的一种异常状态）；
+      - GROUP_CONCAT 把角色一次性带出，避免每行再查一次角色（N+1）。
+
+      GROUP BY 列出所有非聚合列，避免依赖 ONLY_FULL_GROUP_BY 的宽松模式。
+    -->
+    <select id="selectUserPage" resultType="com.skillhelper.user.vo.TUserAdminVo">
+        SELECT u.id,
+               u.username,
+               u.phone,
+               u.avatar,
+               u.real_name,
+               u.status,
+               u.create_time,
+               u.update_time,
+               GROUP_CONCAT(DISTINCT r.role_code ORDER BY r.role_code SEPARATOR ',') AS role_codes_raw,
+               GROUP_CONCAT(DISTINCT r.id        ORDER BY r.role_code SEPARATOR ',') AS role_ids_raw
+        FROM t_user u
+        LEFT JOIN t_user_role ur ON ur.user_id = u.id AND ur.is_deleted = 0
+        LEFT JOIN t_role r       ON r.id = ur.role_id AND r.is_deleted = 0
+        WHERE <include refid="userPageWhere"/>
+        GROUP BY u.id, u.username, u.phone, u.avatar, u.real_name, u.status,
+                 u.create_time, u.update_time
+        ORDER BY u.create_time DESC, u.id DESC
+        LIMIT #{offset}, #{pageSize}
+    </select>
+
+    <!-- 计数要单独 COUNT(DISTINCT u.id)：LEFT JOIN 之后一个用户会有多行 -->
+    <select id="selectUserTotal" resultType="java.lang.Long">
+        SELECT COUNT(DISTINCT u.id)
+        FROM t_user u
+        WHERE <include refid="userPageWhere"/>
+    </select>
+</mapper>

@@ -23,7 +23,17 @@ public class TPayRecord {
     @TableId(type = IdType.AUTO)
     private Long id;
 
-    /*我方业务订单号*/
+    /**
+     * 我方业务订单号（t_order.order_no）。
+     *
+     * 为什么单独存一列而不是从 out_trade_no 里截：
+     * out_trade_no = orderNo + "_" + 时间戳（一次支付尝试一个），
+     * 截字符串能做但不该依赖格式 —— 存一列后「按订单查支付记录」就是一条普通 SQL。
+     * DDL 见 sql/add_pay_record_order_no.sql。
+     */
+    private String orderNo;
+
+    /*我方业务订单号（一次支付尝试一个：orderNo_时间戳）*/
     private String outTradeNo;
 
     /*支付宝交易号*/

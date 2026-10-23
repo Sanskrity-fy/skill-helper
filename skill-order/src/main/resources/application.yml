@@ -24,12 +24,27 @@ spring:
     port: 5672
     username: ${rabbitmq.username}
     password: ${rabbitmq.password}
+    # 3 秒连不上就失败，避免启动/投递时长时间阻塞
+    connection-timeout: 3s
+    listener:
+      simple:
+        # 消费失败不重投：支付结果的处理已经幂等，重投只会在「订单不存在」这类毒消息上死循环
+        default-requeue-rejected: false
+        # 队列不存在不算致命错误（两个服务谁先启动都能建拓扑）
+        missing-queues-fatal: false
+        # 没装 RabbitMQ 时消费端每 5 秒重连一次，日志会刷屏；拉长到 30 秒
+        recovery-interval: 30s
   config:
     import: optional:application-dev-secret.yml
 # 只监听回环地址：本端口不对外暴露，只能被同机网关(8080)访问
 server:
   address: 127.0.0.1
   port: 8083
+
+# 服务间调用配置
+skillhelper:
+  # skill-service 地址：留空走 Nacos 服务发现；本地不想起 Nacos 时可填 http://127.0.0.1:8082
+  skill-service-url:
 
 mybatis-plus:
   mapper-locations: classpath:mapper/**/*.xml

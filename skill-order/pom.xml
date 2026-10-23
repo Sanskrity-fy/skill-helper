@@ -35,6 +35,19 @@
             <artifactId>spring-cloud-starter-openfeign</artifactId>
         </dependency>
 
+        <!--
+          负载均衡：Feign 客户端没配 url 时（走 Nacos 服务发现）必须要有它，
+          否则启动期就抛：
+            IllegalStateException: No Feign Client for loadBalancing defined.
+            Did you forget to include spring-cloud-starter-loadbalancer?
+          skill-service 里本来就有这个依赖，这里之前漏了 —— 只要本服务里出现
+          一个不带 url 的 @FeignClient（比如下单前查技能快照），就必须补上。
+        -->
+        <dependency>
+            <groupId>org.springframework.cloud</groupId>
+            <artifactId>spring-cloud-starter-loadbalancer</artifactId>
+        </dependency>
+
         <!--RabbitMQ 异步PDF生成、订单延时取消-->
         <dependency>
             <groupId>org.springframework.boot</groupId>

@@ -11,6 +11,9 @@ import com.skillhelper.user.dto.RegisterDto;
 import com.skillhelper.user.entity.TUser;
 import com.skillhelper.user.service.TUserService;
 import com.skillhelper.user.vo.LoginVo;
+import com.skillhelper.user.vo.PageVo;
+import com.skillhelper.user.vo.TRoleVo;
+import com.skillhelper.user.vo.TUserAdminVo;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
@@ -58,6 +61,18 @@ public class TUserController {
     }
 
     /**
+     * 注册页的角色选项（公开，网关注册了 /user/roles/options 白名单）。
+     *
+     * 只返回 customer(客户) / provider(卖家)：注册是未登录场景，
+     * 把 admin 也列出来等于告诉所有人"注册成管理员只要改个 roleId"。
+     * 服务端在 register 里还会再按同一份白名单校验一次，前端改参数也没用。
+     */
+    @GetMapping("/roles/options")
+    public Result<List<TRoleVo>> registerRoleOptions() {
+        return ResultUtil.success(userService.listRegisterableRoles());
+    }
+
+    /**
      * 查看当前登录用户自己的信息。
      *
      * 之所以要单独开这个接口：下面 GET /user/{id} 已收紧为 user:manage，
@@ -77,11 +92,11 @@ public class TUserController {
         return ResultUtil.success(user);
     }
 
-    /** 新增用户（管理端） */
+    /** 新增用户（管理端）：与自助注册共用一套校验，但允许绑任意角色（含管理员） */
     @PostMapping
     @RequiresPermission("user:manage")
-    public Result<Void> add(@RequestBody RegisterDto dto) {
-        userService.register(dto);
+    public Result<Void> add(@RequestBody @Valid RegisterDto dto) {
+        userService.createUserByAdmin(dto);
         return ResultUtil.success();
     }
 
@@ -115,20 +130,27 @@ public class TUserController {
     }
 
     /**
-     * 条件查询用户列表（管理端）。
+     * 分页查询用户（管理端）。
      * 未加权限前这个接口会泄露全部用户手机号，务必保持 user:manage。
+     *
+     * 返回 PageVo<TUserAdminVo>：去掉 userType 之后，列表必须带上角色，
+     * 否则管理员看不出谁是客户、谁是卖家；角色由 SQL 的 GROUP_CONCAT 一次带出，不会 N+1。
+     *
+     * 原来是 GET /user/list 直接返回整个 List，用户一多就变成全表拉取，现已改为分页
+     * （/user/page），与 /role/page、/service/skill/page 的命名和参数保持一致。
+     *
+     * @param pageNum  页码
+     * @param pageSize 每页条数（服务端上限 100）
+     * @param phone    手机号模糊匹配，可空
+     * @param roleId   只看绑定了某个角色的用户（角色下拉来自 /role/page），可空
      */
-    @GetMapping("/list")
+    @GetMapping("/page")
     @RequiresPermission("user:manage")
-    public Result<List<TUser>> list(@RequestParam(value="phone",required = false) String phone,
-                                    @RequestParam(value="userType",required = false) Integer userType) {
-        List<TUser> list = userService.lambdaQuery()
-                .like(phone != null, TUser::getPhone, phone)
-                .eq(userType != null, TUser::getUserType, userType)
-                .orderByDesc(TUser::getCreateTime)
-                .list();
-        list.forEach(u -> u.setPassword(null));
-        return ResultUtil.success(list);
+    public Result<PageVo<TUserAdminVo>> page(@RequestParam("pageNum") Long pageNum,
+                                             @RequestParam("pageSize") Long pageSize,
+                                             @RequestParam(value="phone",required = false) String phone,
+                                             @RequestParam(value="roleId",required = false) Long roleId) {
+        return ResultUtil.success(userService.getUserPage(pageNum, pageSize, phone, roleId));
     }
 
     /**

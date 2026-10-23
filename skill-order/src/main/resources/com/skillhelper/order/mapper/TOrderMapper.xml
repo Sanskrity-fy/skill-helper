@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.skillhelper.order.mapper.TOrderMapper">
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO t_order (order_no, buyer_user_id, seller_user_id, total_amount, pay_amount,
+                             order_status, remark, is_deleted, create_time, update_time)
+        VALUES (#{orderNo}, #{buyerUserId}, #{sellerUserId}, #{totalAmount}, #{payAmount},
+                #{orderStatus}, #{remark}, #{isDeleted}, #{createTime}, #{updateTime})
+    </insert>
+
+    <sql id="orderColumns">
+        id, order_no, buyer_user_id, seller_user_id, total_amount, pay_amount, order_status,
+        pay_time, finish_time, cancel_time, remark, is_deleted, create_time, update_time
+    </sql>
+
+    <select id="selectByOrderNo" resultType="com.skillhelper.order.entity.TOrder">
+        SELECT <include refid="orderColumns"/>
+        FROM t_order
+        WHERE order_no = #{orderNo} AND is_deleted = 0
+    </select>
+
+    <select id="selectByOrderNoAndBuyer" resultType="com.skillhelper.order.entity.TOrder">
+        SELECT <include refid="orderColumns"/>
+        FROM t_order
+        WHERE order_no = #{orderNo} AND buyer_user_id = #{buyerUserId} AND is_deleted = 0
+    </select>
+
+    <sql id="buyerPageWhere">
+        buyer_user_id = #{buyerUserId}
+        AND is_deleted = 0
+        <if test="status != null">AND order_status = #{status}</if>
+    </sql>
+
+    <select id="selectPageByBuyer" resultType="com.skillhelper.order.entity.TOrder">
+        SELECT <include refid="orderColumns"/>
+        FROM t_order
+        WHERE <include refid="buyerPageWhere"/>
+        ORDER BY create_time DESC, id DESC
+        LIMIT #{offset}, #{pageSize}
+    </select>
+
+    <select id="selectCountByBuyer" resultType="java.lang.Long">
+        SELECT COUNT(*) FROM t_order
+        WHERE <include refid="buyerPageWhere"/>
+    </select>
+
+    <!--
+      带前置状态的条件更新：影响 0 行说明当前状态不在 fromStatuses 里，
+      调用方据此判断「状态已变/重复消息」，而不是盲目覆盖。
+
+      拆成三条语句而不是一条带 CASE 的通用更新：
+      通用版要靠「参数为 null 就不改这一列」，而 null 参数在不同驱动下
+      行为不一致（有的要求显式 jdbcType），拆开后每条语句只写自己需要的列，最省心。
+    -->
+    <update id="updateToPaid">
+        UPDATE t_order
+        SET order_status = 3,
+            pay_time = #{payTime},
+            update_time = NOW()
+        WHERE order_no = #{orderNo}
+          AND is_deleted = 0
+          AND order_status IN
+        <foreach collection="fromStatuses" item="s" open="(" separator="," close=")">
+            #{s}
+        </foreach>
+    </update>
+
+    <update id="updateToFinished">
+        UPDATE t_order
+        SET order_status = 5,
+            finish_time = #{finishTime},
+            update_time = NOW()
+        WHERE order_no = #{orderNo}
+          AND is_deleted = 0
+          AND order_status IN
+        <foreach collection="fromStatuses" item="s" open="(" separator="," close=")">
+            #{s}
+        </foreach>
+    </update>
+
+    <update id="updateStatus">
+        UPDATE t_order
+        SET order_status = #{toStatus},
+            update_time = NOW()
+        WHERE order_no = #{orderNo}
+          AND is_deleted = 0
+          AND order_status IN
+        <foreach collection="fromStatuses" item="s" open="(" separator="," close=")">
+            #{s}
+        </foreach>
+    </update>
+</mapper>

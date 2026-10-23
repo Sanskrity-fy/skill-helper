@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.skillhelper.pay.mapper.TPayRecordMapper">
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO t_pay_record (order_no, out_trade_no, trade_no, pay_amount, pay_status, pay_type,
+                                  callback_content, is_deleted, create_time, update_time)
+        VALUES (#{orderNo}, #{outTradeNo}, #{tradeNo}, #{payAmount}, #{payStatus}, #{payType},
+                #{callbackContent}, #{isDeleted}, #{createTime}, #{updateTime})
+    </insert>
+
+    <sql id="recordColumns">
+        id, order_no, out_trade_no, trade_no, pay_amount, pay_status, pay_type,
+        callback_content, is_deleted, create_time, update_time
+    </sql>
+
+    <select id="selectByOutTradeNo" resultType="com.skillhelper.pay.entity.TPayRecord">
+        SELECT <include refid="recordColumns"/>
+        FROM t_pay_record
+        WHERE out_trade_no = #{outTradeNo} AND is_deleted = 0
+    </select>
+
+    <select id="selectLatestByOrderNo" resultType="com.skillhelper.pay.entity.TPayRecord">
+        SELECT <include refid="recordColumns"/>
+        FROM t_pay_record
+        WHERE order_no = #{orderNo} AND is_deleted = 0
+        ORDER BY id DESC
+        LIMIT 1
+    </select>
+
+    <!-- 条件更新：只有「待支付(0)」的记录会被改，重复通知影响 0 行 -->
+    <update id="markPaid">
+        UPDATE t_pay_record
+        SET pay_status = 1,
+            trade_no = #{tradeNo,jdbcType=VARCHAR},
+            callback_content = #{callbackContent,jdbcType=LONGVARCHAR},
+            update_time = NOW()
+        WHERE out_trade_no = #{outTradeNo}
+          AND is_deleted = 0
+          AND pay_status = 0
+    </update>
+
+    <update id="markFail">
+        UPDATE t_pay_record
+        SET pay_status = 2,
+            callback_content = #{callbackContent,jdbcType=LONGVARCHAR},
+            update_time = NOW()
+        WHERE out_trade_no = #{outTradeNo}
+          AND is_deleted = 0
+          AND pay_status = 0
+    </update>
+
+    <select id="countPaid" resultType="java.lang.Long">
+        SELECT COUNT(*) FROM t_pay_record
+        WHERE out_trade_no = #{outTradeNo} AND is_deleted = 0 AND pay_status = 1
+    </select>
+</mapper>

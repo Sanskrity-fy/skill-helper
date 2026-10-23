@@ -92,8 +92,10 @@ public class TSkillCategoryController {
 
     /**
      * 逻辑恢复类目
+     *
+     * 用 PUT 而不是 GET：这个接口会改数据，GET 会被浏览器预取/爬虫/误点链接触发。
      */
-    @GetMapping("/recover/{id}")
+    @PutMapping("/recover/{id}")
     @RequiresPermission("skill:category:manage")
     public Result<Void> recoverCategory(@PathVariable("id") Long id) {
         categoryService.recoverCategory(id);

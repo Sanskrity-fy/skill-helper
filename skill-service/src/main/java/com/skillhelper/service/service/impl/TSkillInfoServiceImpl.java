@@ -2,10 +2,15 @@ package com.skillhelper.service.service.impl;
 
 import com.skillhelper.common.auth.PermissionProvider;
 import com.skillhelper.common.auth.UserContext;
+import com.skillhelper.common.contact.UserContactVo;
 import com.skillhelper.common.exception.BizException;
 import com.skillhelper.common.oss.OssUtil;
+import com.skillhelper.common.result.Result;
 import com.skillhelper.common.result.ResultCode;
+import com.skillhelper.common.skill.SkillSnapshotVo;
+import com.skillhelper.service.client.UserContactClient;
 import com.skillhelper.service.dto.TSkillInfoAddDto;
+import com.skillhelper.service.dto.TSkillInfoAuditDto;
 import com.skillhelper.service.dto.TSkillInfoUpdateDto;
 import com.skillhelper.service.entity.TSkillCategory;
 import com.skillhelper.service.entity.TSkillInfo;
@@ -14,7 +19,9 @@ import com.skillhelper.service.mapper.TSkillInfoMapper;
 import com.skillhelper.service.service.TSkillInfoService;
 import com.skillhelper.service.vo.PageVo;
 import com.skillhelper.service.vo.TSkillInfoVo;
+import com.skillhelper.service.vo.TSkillMarketVo;
 import jakarta.annotation.Resource;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -22,7 +29,10 @@ import org.springframework.web.multipart.MultipartFile;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * @author FY
@@ -32,6 +42,7 @@ import java.util.Set;
  * @project skill-helper
  * @fileName TSkillInfoServiceImpl.java
  */
+@Slf4j
 @Service
 public class TSkillInfoServiceImpl implements TSkillInfoService {
 
@@ -49,6 +60,10 @@ public class TSkillInfoServiceImpl implements TSkillInfoService {
     /** 封面图在 OSS 上的目录 */
     private static final String COVER_DIR = "skill/cover";
 
+    /** 市场页默认/最大每页条数：卡片式布局一页 12 个刚好，最多 50 防止被当成导出接口 */
+    private static final long DEFAULT_MARKET_PAGE_SIZE = 12L;
+    private static final long MAX_MARKET_PAGE_SIZE = 50L;
+
     @Resource
     private TSkillInfoMapper skillInfoMapper;
     @Resource
@@ -58,6 +73,9 @@ public class TSkillInfoServiceImpl implements TSkillInfoService {
     /** 接口由 skill-common 定义，本服务的实现是 RemotePermissionProvider（Feign 调 skill-user） */
     @Resource
     private PermissionProvider permissionProvider;
+    /** 市场列表补卖家手机号/地址用（Feign 调 skill-user 的 /internal/contact） */
+    @Resource
+    private UserContactClient userContactClient;
 
     @Override
     public void addSkill(TSkillInfoAddDto dto) {
@@ -98,8 +116,9 @@ public class TSkillInfoServiceImpl implements TSkillInfoService {
         if (dto.getCategoryId() != null) {
             validateCategory(dto.getCategoryId());
         }
-        if (dto.getStatus() != null && !isValidStatus(dto.getStatus())) {
-            throw new BizException(ResultCode.PARAM_ERROR.getCode(), "状态只能是 0(待审核) 1(上架) 2(下架)");
+        // 状态迁移由单独的方法把关：卖家不能靠 update 把自己"审"过去
+        if (dto.getStatus() != null) {
+            validateSellerStatusTransition(exist.getStatus(), dto.getStatus());
         }
 
         // 只有换成【另一张】封面才删旧图：传同一个 url 或 null 都不该动 OSS 上的文件
@@ -190,6 +209,145 @@ public class TSkillInfoServiceImpl implements TSkillInfoService {
     }
 
     // ------------------------------------------------------------------
+    // 管理端：审核（权限码 skill:audit 在 Controller 上）
+    // ------------------------------------------------------------------
+
+    @Override
+    public void auditSkill(TSkillInfoAuditDto dto) {
+        // 只要求登录：审核是跨用户的操作，不能套 provider 角色 + 归属校验
+        currentUserId();
+
+        if (dto.getStatus() == null || dto.getStatus() == STATUS_PENDING) {
+            throw new BizException(ResultCode.PARAM_ERROR.getCode(),
+                    "审核结果只能是 1(通过/上架) 或 2(驳回/下架)");
+        }
+        if (dto.getStatus() != STATUS_ON && dto.getStatus() != STATUS_OFF) {
+            throw new BizException(ResultCode.PARAM_ERROR.getCode(),
+                    "审核结果只能是 1(通过/上架) 或 2(驳回/下架)");
+        }
+
+        // 影响 0 行 = 技能不存在 / 已被逻辑删除，明确报错而不是静默成功
+        if (skillInfoMapper.updateStatusById(dto.getId(), dto.getStatus()) == 0) {
+            throw new BizException(ResultCode.NOT_FOUND.getCode(), "技能不存在或已删除");
+        }
+    }
+
+    @Override
+    public PageVo<TSkillInfoVo> getAuditPage(Long pageNum, Long pageSize,
+                                             Long categoryId, Integer status, String keyword) {
+        currentUserId();
+
+        long num = (pageNum == null || pageNum < 1) ? DEFAULT_PAGE_NUM : pageNum;
+        long size = (pageSize == null || pageSize < 1) ? DEFAULT_PAGE_SIZE : pageSize;
+        long offset = (num - 1) * size;
+        String kw = (keyword == null || keyword.isBlank()) ? null : keyword.trim();
+
+        PageVo<TSkillInfoVo> pageVo = new PageVo<>();
+        pageVo.setRecords(skillInfoMapper.selectAuditPage(offset, size, categoryId, status, kw));
+        pageVo.setTotal(skillInfoMapper.selectAuditTotal(categoryId, status, kw));
+        pageVo.setPageNum(num);
+        pageVo.setPageSize(size);
+        return pageVo;
+    }
+
+    // ------------------------------------------------------------------
+    // 客户端：技能市场 + 内部技能快照
+    // ------------------------------------------------------------------
+
+    @Override
+    public PageVo<TSkillMarketVo> getMarketPage(Long pageNum, Long pageSize,
+                                                Long categoryId, String keyword, String sort) {
+        // 市场是「登录后浏览」的场景：没身份直接 1006，避免被当成公开接口爬数据。
+        // 不需要权限码：客户角色本身没有额外权限码。
+        currentUserId();
+
+        long num = (pageNum == null || pageNum < 1) ? 1L : pageNum;
+        long size = (pageSize == null || pageSize < 1) ? DEFAULT_MARKET_PAGE_SIZE
+                : Math.min(pageSize, MAX_MARKET_PAGE_SIZE);
+        long offset = (num - 1) * size;
+        String kw = (keyword == null || keyword.isBlank()) ? null : keyword.trim();
+        // 只认三种取值，其它一律当默认排序（排序字段绝不能由前端直接拼进 SQL）
+        String order = ("priceAsc".equals(sort) || "priceDesc".equals(sort)) ? sort : null;
+
+        List<TSkillMarketVo> records = skillInfoMapper.selectMarketPage(offset, size, categoryId, kw, order);
+        if (records == null) {
+            records = List.of();
+        }
+        fillSellerContact(records);
+
+        PageVo<TSkillMarketVo> pageVo = new PageVo<>();
+        pageVo.setRecords(records);
+        pageVo.setTotal(skillInfoMapper.selectMarketTotal(categoryId, kw));
+        pageVo.setPageNum(num);
+        pageVo.setPageSize(size);
+        return pageVo;
+    }
+
+    /**
+     * 给市场列表补上卖家的手机号与默认地址。
+     *
+     * 一条 SQL 查不出来的原因：这两项在 user_db，本服务只有 skill_db。
+     * 所以走 user 服务的 /internal/contact 批量接口（一次 RPC 补齐一页的所有卖家）。
+     *
+     * 失败降级：user 服务抖动时只把联系方式留空，不能让整个市场页 500 ——
+     * 买家至少还能看到技能、价格和类目。
+     */
+    private void fillSellerContact(List<TSkillMarketVo> records) {
+        if (records.isEmpty()) {
+            return;
+        }
+        List<Long> sellerIds = records.stream()
+                .map(TSkillMarketVo::getSellerUserId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        if (sellerIds.isEmpty()) {
+            return;
+        }
+        try {
+            Result<List<UserContactVo>> result = userContactClient.listContacts(sellerIds);
+            if (result == null || result.getData() == null) {
+                log.warn("查询卖家联系方式为空: sellerIds={}", sellerIds);
+                return;
+            }
+            Map<Long, UserContactVo> contactMap = result.getData().stream()
+                    .filter(c -> c.getUserId() != null)
+                    .collect(Collectors.toMap(UserContactVo::getUserId, c -> c, (a, b) -> a));
+            for (TSkillMarketVo vo : records) {
+                UserContactVo contact = contactMap.get(vo.getSellerUserId());
+                if (contact != null) {
+                    vo.setSellerPhone(contact.getPhone());
+                    vo.setSellerAddress(contact.getAddressText());
+                }
+            }
+        } catch (Exception e) {
+            log.warn("调用 skill-user 查询卖家联系方式失败，本次只展示技能基础信息: {}", e.getMessage());
+        }
+    }
+
+    @Override
+    public SkillSnapshotVo getSkillSnapshot(Long id) {
+        if (id == null) {
+            throw new BizException(ResultCode.PARAM_ERROR.getCode(), "技能id不能为空");
+        }
+        // 注意这里【不做 provider 角色校验、也不校验归属】：
+        // 它是给其它服务下单前查价的内部接口，调用方是 skill-order，请求里没有用户身份。
+        TSkillInfo skillInfo = skillInfoMapper.selectById(id);
+        if (skillInfo == null) {
+            throw new BizException(ResultCode.NOT_FOUND.getCode(), "技能不存在或已删除");
+        }
+        SkillSnapshotVo vo = new SkillSnapshotVo();
+        vo.setId(skillInfo.getId());
+        vo.setSellerUserId(skillInfo.getUserId());
+        vo.setSkillTitle(skillInfo.getSkillTitle());
+        vo.setPrice(skillInfo.getPrice());
+        vo.setCoverImg(skillInfo.getCoverImg());
+        vo.setCategoryId(skillInfo.getCategoryId());
+        vo.setStatus(skillInfo.getStatus());
+        return vo;
+    }
+
+    // ------------------------------------------------------------------
     // 校验
     // ------------------------------------------------------------------
 
@@ -266,5 +424,43 @@ public class TSkillInfoServiceImpl implements TSkillInfoService {
     private boolean isValidStatus(Integer status) {
         // 先判 null 再比较：Integer 与 int 比较会自动拆箱，null 会直接 NPE
         return status != null && (status == STATUS_PENDING || status == STATUS_ON || status == STATUS_OFF);
+    }
+
+    /**
+     * 卖家可达的状态迁移（刻意做窄，杜绝「自己给自己审核」）：
+     *
+     * <pre>
+     * 0 待审核 --(管理端 skill:audit)--> 1 上架 / 2 驳回
+     * 1 上架   --(卖家自己)-----------> 2 下架
+     * 2 下架   --(卖家自己)-----------> 0 重新提交审核
+     * 2 下架   --(管理端 skill:audit)--> 1 上架
+     * </pre>
+     *
+     * 关键点：任何路径都不允许卖家把状态直接改成 1，
+     * 「上架」只能由管理端审核产生；否则 updateSkill 就成了绕过审核的后门。
+     *
+     * @param current 数据库里的当前状态
+     * @param target  卖家请求改成的状态
+     */
+    private void validateSellerStatusTransition(Integer current, Integer target) {
+        if (!isValidStatus(target)) {
+            throw new BizException(ResultCode.PARAM_ERROR.getCode(), "状态只能是 0(待审核) 1(上架) 2(下架)");
+        }
+        if (target == STATUS_ON) {
+            throw new BizException(ResultCode.FORBIDDEN.getCode(),
+                    "上架必须由管理端审核通过（skill:audit），卖家不能自行上架");
+        }
+        if (current == null || current == STATUS_PENDING) {
+            throw new BizException(ResultCode.FORBIDDEN.getCode(),
+                    "技能正在待审核，状态不能自行修改，请等待管理端审核");
+        }
+        if (current == STATUS_ON && target != STATUS_OFF) {
+            throw new BizException(ResultCode.FORBIDDEN.getCode(),
+                    "已上架的技能只能下架（改成 2）");
+        }
+        if (current == STATUS_OFF && target != STATUS_PENDING) {
+            throw new BizException(ResultCode.FORBIDDEN.getCode(),
+                    "已下架的技能只能重新提交审核（改成 0）");
+        }
     }
 }

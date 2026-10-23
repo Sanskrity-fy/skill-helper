@@ -19,8 +19,11 @@ import java.math.BigDecimal;
  * 修改技能入参（部分更新：只改传了值的字段）。
  *
  * 同样没有 userId：技能归属不可改，想改归属只能删了重发。
- * status：0 待审核 / 1 上架 / 2 下架，卖家可以上下架自己的技能；
- * 真正的「审核通过」按约定归管理端（skill:audit），这里只做值域校验，不拦来源。
+ *
+ * status：0 待审核 / 1 上架 / 2 下架。卖家只能做
+ * 「1 上架 -> 2 下架」「2 下架 -> 0 重新提交审核」这两种迁移，
+ * 直接改成 1(上架) 会被 Service 拒绝 —— 上架只能由管理端审核（skill:audit）产生，
+ * 否则这个字段就是绕过审核的后门。
  */
 @Data
 public class TSkillInfoUpdateDto {
@@ -46,6 +49,6 @@ public class TSkillInfoUpdateDto {
     /*封面图url；换图时服务端会删掉旧图*/
     private String coverImg;
 
-    /*状态(0待审核 1上架 2下架)*/
+    /*状态(0待审核 1上架 2下架)：受状态机限制，卖家不能直接置为上架*/
     private Integer status;
 }

@@ -40,4 +40,17 @@
         WHERE ur.user_id = #{userId}
           AND ur.is_deleted = 0
     </select>
+
+    <!-- 注册页可选角色：按传入的角色码白名单查，
+         这样即使 t_role 里以后新增了别的角色，也不会漏到公开注册接口上 -->
+    <select id="selectByRoleCodes" resultType="com.skillhelper.user.vo.TRoleVo">
+        SELECT id, role_name, role_code, description, is_deleted, create_time, update_time
+        FROM t_role
+        WHERE is_deleted = 0
+          AND role_code IN
+        <foreach collection="roleCodes" item="code" open="(" separator="," close=")">
+            #{code}
+        </foreach>
+        ORDER BY id ASC
+    </select>
 </mapper>

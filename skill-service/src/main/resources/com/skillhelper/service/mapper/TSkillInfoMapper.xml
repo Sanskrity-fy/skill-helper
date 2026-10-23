@@ -45,6 +45,13 @@
         WHERE id = #{id} AND user_id = #{userId} AND is_deleted = 1
     </update>
 
+    <!-- 管理端审核：只改状态。刻意不带 user_id（审核就是要审别人的），
+         但仍然限定 is_deleted = 0，避免给已删除的技能改状态 -->
+    <update id="updateStatusById">
+        UPDATE t_skill_info SET status = #{status}, update_time = NOW()
+        WHERE id = #{id} AND is_deleted = 0
+    </update>
+
     <!-- 分页条件抽成片段，list 与 count 复用，避免两边条件写歪导致「有数据但总数为 0」 -->
     <sql id="skillPageWhere">
         is_deleted = 0
@@ -68,5 +75,78 @@
     <select id="selectSkillTotal" resultType="java.lang.Long">
         SELECT COUNT(*) FROM t_skill_info
         WHERE <include refid="skillPageWhere"/>
+    </select>
+
+    <!-- 审核列表的条件片段：与卖家列表唯一的差别是「没有 user_id」 -->
+    <sql id="skillAuditWhere">
+        is_deleted = 0
+        <if test="categoryId != null">AND category_id = #{categoryId}</if>
+        <if test="status != null">AND status = #{status}</if>
+        <if test="keyword != null and keyword != ''">
+            AND skill_title LIKE CONCAT('%', #{keyword}, '%')
+        </if>
+    </sql>
+
+    <!-- 先提交的先审：按 create_time 升序，避免老技能一直排在后面饿死 -->
+    <select id="selectAuditPage" resultType="com.skillhelper.service.vo.TSkillInfoVo">
+        SELECT id, user_id, category_id, skill_title, skill_desc, price, cover_img,
+               status, is_deleted, create_time, update_time
+        FROM t_skill_info
+        WHERE <include refid="skillAuditWhere"/>
+        ORDER BY create_time ASC, id ASC
+        LIMIT #{offset}, #{pageSize}
+    </select>
+
+    <select id="selectAuditTotal" resultType="java.lang.Long">
+        SELECT COUNT(*) FROM t_skill_info
+        WHERE <include refid="skillAuditWhere"/>
+    </select>
+
+    <!-- ============ 技能市场（客户视角） ============ -->
+
+    <!--
+      抽片段复用：市场列表与计数必须用完全一致的条件，
+      否则会出现「列表有数据、总数却是 0」的翻页错乱。
+      注意 status = 1 是写死的 —— 市场只能看到上架技能，不开放给调用方传 status。
+    -->
+    <sql id="marketWhere">
+        s.is_deleted = 0
+        AND s.status = 1
+        <if test="categoryId != null">AND s.category_id = #{categoryId}</if>
+        <if test="keyword != null and keyword != ''">
+            AND s.skill_title LIKE CONCAT('%', #{keyword}, '%')
+        </if>
+    </sql>
+
+    <!--
+      类目名用 LEFT JOIN 带出：不能 INNER JOIN，否则类目被删/禁用的技能会整片消失。
+      排序用 choose 生成，绝不用 ${sort} 直接拼 SQL（注入风险）。
+    -->
+    <select id="selectMarketPage" resultType="com.skillhelper.service.vo.TSkillMarketVo">
+        SELECT s.id,
+               s.skill_title,
+               s.skill_desc,
+               s.price,
+               s.cover_img,
+               s.category_id,
+               c.category_name,
+               s.user_id AS seller_user_id,
+               s.update_time
+        FROM t_skill_info s
+        LEFT JOIN t_skill_category c ON c.id = s.category_id AND c.is_deleted = 0
+        WHERE <include refid="marketWhere"/>
+        ORDER BY
+        <choose>
+            <when test="sort == 'priceAsc'">s.price ASC, s.id ASC</when>
+            <when test="sort == 'priceDesc'">s.price DESC, s.id DESC</when>
+            <otherwise>s.create_time DESC, s.id DESC</otherwise>
+        </choose>
+        LIMIT #{offset}, #{pageSize}
+    </select>
+
+    <select id="selectMarketTotal" resultType="java.lang.Long">
+        SELECT COUNT(*)
+        FROM t_skill_info s
+        WHERE <include refid="marketWhere"/>
     </select>
 </mapper>
