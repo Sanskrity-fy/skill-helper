@@ -1,9 +1,13 @@
 package com.skillhelper.user.dto;
 
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
+
+import java.math.BigDecimal;
 
 /**
  * @author FY
@@ -51,6 +55,18 @@ public class TUserAddressUpdateDto {
     /*详细地址*/
     @Size(max = 255, message = "详细地址不能超过255个字符")
     private String detailAddress;
+
+    /*高德 GCJ-02 坐标：传了就更新，不传则保持库里原值（部分更新语义一致）*/
+    @DecimalMin(value = "-180.0", message = "经度范围是 -180 ~ 180")
+    @DecimalMax(value = "180.0", message = "经度范围是 -180 ~ 180")
+    private BigDecimal lng;
+
+    @DecimalMin(value = "-90.0", message = "纬度范围是 -90 ~ 90")
+    @DecimalMax(value = "90.0", message = "纬度范围是 -90 ~ 90")
+    private BigDecimal lat;
+
+    /*是否清除坐标：true 时把 lng/lat 置空、geo_status 归 0（用户在编辑页点了「清除坐标」）*/
+    private Boolean clearGeo;
 
     /*是否设为默认(0否1是)，传 1 会把该用户其它地址的默认标记清掉*/
     private Integer isDefault;

@@ -49,4 +49,19 @@ public class TInternalContactController {
     public Result<List<UserContactVo>> listContacts(@RequestParam("ids") List<Long> ids) {
         return Result.success(contactService.listContacts(ids));
     }
+
+    /**
+     * 指定用户的指定地址：?userId=2&addressId=12
+     *
+     * 消费方是 skill-order 下单流程——买家在页面上选了哪条收货地址，
+     * order 就按 (userId, addressId) 来取一份权威数据做快照，
+     * 而不是相信前端提交上来的地址文本（那等于让客户端自己写订单证据）。
+     *
+     * 查不到时返回 data=null，由调用方翻译成「地址不存在或不属于你」。
+     */
+    @GetMapping("/address")
+    public Result<UserContactVo> getUserAddress(@RequestParam("userId") Long userId,
+                                                @RequestParam("addressId") Long addressId) {
+        return Result.success(contactService.getUserAddress(userId, addressId));
+    }
 }

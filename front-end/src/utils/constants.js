@@ -1,4 +1,4 @@
-/** 后端字典值 → 中文文案。与 Java 侧注释保持一致，改后端务必同步这里。 */
+/** 后端字典值 → 中文文案。与 Java 侧枚举保持一致，改后端务必同步这里。 */
 
 /** 账户状态：0 禁用 / 1 正常 */
 export const ACCOUNT_STATUS_LABEL = {
@@ -49,9 +49,9 @@ export const ROLE_CODE_ICON = {
 
 /** 角色卡片副标题：说明这个角色能做什么 */
 export const ROLE_CODE_DESC = {
-  customer: '浏览技能、下单支付、申请退款',
-  provider: '发布技能、管理上下架、接单交付',
-  admin: '审核、退款审核、用户与角色管理',
+  customer: '浏览技能、下单支付、查看订单',
+  provider: '发布技能、管理上下架、查看卖出',
+  admin: '审核、类目、用户与角色管理',
   user: '普通会员'
 }
 
@@ -84,21 +84,27 @@ export function categoryStatusMeta(status) {
   return CATEGORY_STATUS_MAP[status] ?? { label: `未知(${status})`, tone: 'muted' }
 }
 
-/**
- * 订单状态：严格对齐后端 skill-common 的 OrderStatusEnum。
+/* ==================================================================
+ * 订单状态：后端已经改成「存枚举名」，所以这里也以枚举名为主键。
  *
- * 注意这套码值（1~5）和建表时的列注释（0~4）曾经不一致，
- * 现在以枚举为准，数据库列注释也同步改成了 1..5。
- */
+ * 分两层，别混淆：
+ *   ORDER_STATUS_MAP    父单 = 钱的状态（t_order.order_status）
+ *   FULFILL_STATUS_MAP  子单 = 交付的状态（t_order_item.fulfill_status）
+ *
+ * 一单可以有多个卖家，父单只能说「付没付」，交付到哪一步要看子单。
+ * ================================================================== */
+
+/** 父单支付状态：对齐 skill-common 的 OrderStatusEnum */
 export const ORDER_STATUS_MAP = {
-  1: { label: '待支付', tone: 'warn' },
-  2: { label: '支付中', tone: 'info' },
-  3: { label: '已支付', tone: 'ok' },
-  4: { label: '支付失败', tone: 'danger' },
-  5: { label: '交易完成', tone: 'ok' }
+  WAIT_PAY: { label: '待支付', tone: 'warn' },
+  PAYING: { label: '支付中', tone: 'info' },
+  PAID: { label: '已支付', tone: 'ok' },
+  PAY_FAIL: { label: '支付失败', tone: 'danger' },
+  CLOSED: { label: '已关闭', tone: 'muted' },
+  FINISHED: { label: '交易完成', tone: 'ok' }
 }
 
-export const ORDER_STATUS_OPTIONS = [1, 2, 3, 4, 5].map((value) => ({
+export const ORDER_STATUS_OPTIONS = Object.keys(ORDER_STATUS_MAP).map((value) => ({
   value,
   label: ORDER_STATUS_MAP[value].label
 }))
@@ -107,5 +113,41 @@ export function orderStatusMeta(status) {
   return ORDER_STATUS_MAP[status] ?? { label: `未知(${status})`, tone: 'muted' }
 }
 
-/** 可以发起支付的订单状态（与后端 PAYABLE_ORDER_STATUSES 一致：待支付/支付中/支付失败） */
-export const ORDER_PAYABLE_STATUSES = [1, 2, 4]
+/** 子单履约状态：对齐 skill-common 的 FulfillStatusEnum */
+export const FULFILL_STATUS_MAP = {
+  WAIT_ACCEPT: { label: '待接单', tone: 'warn' },
+  ACCEPTED: { label: '已接单', tone: 'info' },
+  DELIVERED: { label: '已交付', tone: 'info' },
+  FINISHED: { label: '已完成', tone: 'ok' },
+  REFUNDED: { label: '已退款', tone: 'muted' }
+}
+
+export const FULFILL_STATUS_OPTIONS = Object.keys(FULFILL_STATUS_MAP).map((value) => ({
+  value,
+  label: FULFILL_STATUS_MAP[value].label
+}))
+
+export function fulfillStatusMeta(status) {
+  return FULFILL_STATUS_MAP[status] ?? { label: `未知(${status})`, tone: 'muted' }
+}
+
+/**
+ * 可以发起支付的订单状态（与后端 OrderStatusEnum.payableCodes() 一致）。
+ * 支付失败后允许重试，所以 PAY_FAIL 也在其中。
+ */
+export const ORDER_PAYABLE_STATUSES = ['WAIT_PAY', 'PAYING', 'PAY_FAIL']
+
+/**
+ * 买家可以「确认完成」的履约状态（与 FulfillStatusEnum.finishableCodes() 一致）。
+ * 语义上买家可以在卖家没点「已交付」时就确认完成（线下服务常见）。
+ */
+export const FULFILL_FINISHABLE_STATUSES = ['WAIT_ACCEPT', 'ACCEPTED', 'DELIVERED']
+
+/** 距离格式化：850 → 850m，3200 → 3.2km，null → 空串 */
+export function formatDistance(meters) {
+  if (meters === null || meters === undefined || meters === '') return ''
+  const n = Number(meters)
+  if (!Number.isFinite(n) || n < 0) return ''
+  if (n < 1000) return `${Math.round(n)}m`
+  return `${(n / 1000).toFixed(1)}km`
+}

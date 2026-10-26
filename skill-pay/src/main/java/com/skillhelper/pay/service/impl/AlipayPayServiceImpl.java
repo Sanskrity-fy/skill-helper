@@ -51,8 +51,16 @@ public class AlipayPayServiceImpl implements AlipayPayService {
     private static final String TRADE_CLOSED = "TRADE_CLOSED";
     private static final String WAIT_BUYER_PAY = "WAIT_BUYER_PAY";
 
-    /** 允许发起支付的订单状态：1 待支付 / 2 支付中 / 4 支付失败（失败后允许重试） */
-    private static final List<Integer> PAYABLE_ORDER_STATUSES = List.of(1, 2, 4);
+    /**
+     * 允许发起/重复发起支付的订单状态，直接复用 common 的枚举定义：
+     * WAIT_PAY（待支付）/ PAYING（支付中）/ PAY_FAIL（支付失败，允许重试）。
+     *
+     * 之所以不在这里再写一份 List.of("WAIT_PAY", ...)：
+     * 订单状态已经从数字码改成枚举名，这个白名单是「跨服务契约」，
+     * 两边各写一份迟早漂移 —— 典型事故是 order 侧新增了可支付状态、pay 侧没跟上。
+     */
+    private static final java.util.List<String> PAYABLE_ORDER_STATUSES =
+            com.skillhelper.common.Enum.OrderStatusEnum.payableCodes();
 
     private static final String PRODUCT_CODE = "FAST_INSTANT_TRADE_PAY";
 
@@ -88,7 +96,8 @@ public class AlipayPayServiceImpl implements AlipayPayService {
         }
         if (order.getOrderStatus() == null || !PAYABLE_ORDER_STATUSES.contains(order.getOrderStatus())) {
             throw new BizException(ResultCode.PARAM_ERROR.getCode(),
-                    "当前订单状态不能支付（订单状态=" + order.getOrderStatus() + "）");
+                    "当前订单状态不能支付（订单状态="
+                            + com.skillhelper.common.Enum.OrderStatusEnum.descOf(order.getOrderStatus()) + "）");
         }
 
         // 2. 订单标为「支付中」：失败就中断，避免"用户付了钱但订单还显示待支付"

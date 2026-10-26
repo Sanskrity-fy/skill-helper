@@ -50,19 +50,12 @@ mybatis-plus:
     log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
 
 # JWT 配置
-# 注意：secret 必须与 skill-gateway 的 jwt.secret 完全一致，
-# 否则网关校验不了本服务签发的 token（HS256 要求 secret 至少 32 字节）。
-# 生产环境请改为环境变量注入，不要硬编码在仓库里。
 jwt:
   secret: ${jwt.secret}
   expire-minutes: ${jwt.expire-minutes}
   issuer: ${jwt.issuer}
 
 # 服务端口
-# address: 127.0.0.1 —— 只监听回环地址，本端口【不对外暴露】，
-# 只能被同机运行的网关(8080)访问。网关是唯一入口。
-# 注意：这只挡住外部访问；同机浏览器访问 localhost:8081 仍然通，
-# 所以不要把 8081 发给前端/写进接口文档。
 server:
   address: 127.0.0.1
   port: 8081

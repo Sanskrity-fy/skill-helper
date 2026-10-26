@@ -12,6 +12,7 @@ import jakarta.annotation.Resource;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.regex.Pattern;
@@ -31,6 +32,10 @@ public class TUserAddressServiceImpl implements TUserAddressService {
 
     private static final int DEFAULT_YES = 1;
     private static final int DEFAULT_NO = 0;
+
+    /** 坐标解析状态：0 待解析（用户没在地图上选点） / 1 已解析 */
+    private static final int GEO_PENDING = 0;
+    private static final int GEO_OK = 1;
 
     @Resource
     private TUserAddressMapper addressMapper;
@@ -77,6 +82,11 @@ public class TUserAddressServiceImpl implements TUserAddressService {
         address.setCity(requireText(dto.getCity(), "城市不能为空"));
         address.setDistrict(requireText(dto.getDistrict(), "区/县不能为空"));
         address.setDetailAddress(requireText(dto.getDetailAddress(), "详细地址不能为空"));
+        // 坐标来自前端地图选点（高德 JS API），没传就留空并标记待解析：
+        // 这里绝不臆造坐标——假坐标会让订单里的距离变成错数据，比没有更糟。
+        address.setLng(dto.getLng());
+        address.setLat(dto.getLat());
+        address.setGeoStatus(resolveGeoStatus(dto.getLng(), dto.getLat()));
         address.setIsDefault(makeDefault ? DEFAULT_YES : DEFAULT_NO);
         address.setIsDeleted(0);
         LocalDateTime now = LocalDateTime.now();
@@ -114,12 +124,23 @@ public class TUserAddressServiceImpl implements TUserAddressService {
         update.setCity(optionalText(dto.getCity(), "城市不能为空"));
         update.setDistrict(optionalText(dto.getDistrict(), "区/县不能为空"));
         update.setDetailAddress(optionalText(dto.getDetailAddress(), "详细地址不能为空"));
+        // 坐标：null 表示"不改"，两个都传了才把状态改成已解析
+        update.setLng(dto.getLng());
+        update.setLat(dto.getLat());
+        if (dto.getLng() != null && dto.getLat() != null) {
+            update.setGeoStatus(GEO_OK);
+        }
         update.setIsDefault(dto.getIsDefault());
         update.setUpdateTime(LocalDateTime.now());
 
         // 影响 0 行说明 id 不存在 / 已删除 / 不属于你
         if (addressMapper.update(update) == 0) {
             throw new BizException(ResultCode.NOT_FOUND.getCode(), "地址不存在或不属于你");
+        }
+
+        // 用户点了「清除坐标」：update 表达不了写 NULL，走单独一条语句
+        if (Boolean.TRUE.equals(dto.getClearGeo())) {
+            addressMapper.clearGeo(dto.getId(), userId);
         }
 
         // 把唯一的默认地址改成了普通地址时，补一条默认，保持「有地址就有默认」
@@ -193,6 +214,11 @@ public class TUserAddressServiceImpl implements TUserAddressService {
         if (candidate != null) {
             addressMapper.setDefaultById(candidate.getId(), userId);
         }
+    }
+
+    /** 两个坐标都在才算解析成功；只传一个视为无效，按待解析处理 */
+    private Integer resolveGeoStatus(BigDecimal lng, BigDecimal lat) {
+        return (lng != null && lat != null) ? GEO_OK : GEO_PENDING;
     }
 
     /** 必填字段：null 或空白都拒绝（@NotBlank 只挡住新增接口，Service 也可能被内部调用） */

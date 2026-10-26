@@ -2,22 +2,30 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.skillhelper.order.mapper.TOrderItemMapper">
 
+    <!--
+      新增列：seller_user_id / sub_order_no / subtotal / discount_amount / fulfill_status
+      （见 sql/refactor_order_multiseller.sql 第 3 段）
+    -->
     <insert id="insert" useGeneratedKeys="true" keyProperty="id">
-        INSERT INTO t_order_item (order_id, order_no, skill_id, skill_title, skill_price, num,
-                                  is_deleted, create_time)
-        VALUES (#{orderId}, #{orderNo}, #{skillId}, #{skillTitle}, #{skillPrice}, #{num},
-                #{isDeleted}, #{createTime})
+        INSERT INTO t_order_item (order_id, order_no, seller_user_id, sub_order_no,
+                                  skill_id, skill_title, skill_price, num, subtotal, discount_amount,
+                                  fulfill_status, is_deleted, create_time)
+        VALUES (#{orderId}, #{orderNo}, #{sellerUserId}, #{subOrderNo},
+                #{skillId}, #{skillTitle}, #{skillPrice}, #{num}, #{subtotal}, #{discountAmount},
+                #{fulfillStatus}, #{isDeleted}, #{createTime})
     </insert>
 
     <sql id="itemColumns">
-        id, order_id, order_no, skill_id, skill_title, skill_price, num, is_deleted, create_time
+        id, order_id, order_no, seller_user_id, sub_order_no,
+        skill_id, skill_title, skill_price, num, subtotal, discount_amount,
+        fulfill_status, is_deleted, create_time
     </sql>
 
     <select id="selectByOrderId" resultType="com.skillhelper.order.entity.TOrderItem">
         SELECT <include refid="itemColumns"/>
         FROM t_order_item
         WHERE order_id = #{orderId} AND is_deleted = 0
-        ORDER BY id ASC
+        ORDER BY seller_user_id ASC, id ASC
     </select>
 
     <select id="selectByOrderIds" resultType="com.skillhelper.order.entity.TOrderItem">
@@ -28,6 +36,92 @@
         <foreach collection="orderIds" item="oid" open="(" separator="," close=")">
             #{oid}
         </foreach>
-        ORDER BY order_id ASC, id ASC
+        ORDER BY order_id ASC, seller_user_id ASC, id ASC
+    </select>
+
+    <select id="selectBySubOrderNo" resultType="com.skillhelper.order.entity.TOrderItem">
+        SELECT <include refid="itemColumns"/>
+        FROM t_order_item
+        WHERE sub_order_no = #{subOrderNo} AND is_deleted = 0
+        ORDER BY id ASC
+    </select>
+
+    <select id="selectBySubOrderNos" resultType="com.skillhelper.order.entity.TOrderItem">
+        SELECT <include refid="itemColumns"/>
+        FROM t_order_item
+        WHERE is_deleted = 0
+          AND sub_order_no IN
+        <foreach collection="subOrderNos" item="s" open="(" separator="," close=")">
+            #{s}
+        </foreach>
+        ORDER BY sub_order_no ASC, id ASC
+    </select>
+
+    <!--
+      卖家侧列表：先按 sub_order_no 聚合再分页。
+      直接从明细分页会把一个子单切到两页去，所以 GROUP BY 是必须的。
+
+      LEFT JOIN 而不是 INNER JOIN：父单被逻辑删除时明细仍在，
+      用 INNER JOIN 会让这些子单整片消失、卖家对不上账。
+    -->
+    <select id="selectSellerSubOrderPage" resultType="com.skillhelper.order.vo.SubOrderVo">
+        SELECT i.sub_order_no,
+               i.order_no,
+               i.seller_user_id,
+               MAX(i.fulfill_status)  AS fulfill_status,
+               SUM(i.subtotal)        AS subtotal,
+               COUNT(*)               AS item_count,
+               MIN(i.create_time)     AS create_time,
+               MAX(o.order_status)    AS order_status
+        FROM t_order_item i
+        LEFT JOIN t_order o ON o.order_no = i.order_no AND o.is_deleted = 0
+        WHERE i.is_deleted = 0
+          AND i.seller_user_id = #{sellerUserId}
+        <if test="fulfillStatus != null">
+            AND i.fulfill_status = #{fulfillStatus}
+        </if>
+        GROUP BY i.sub_order_no, i.order_no, i.seller_user_id
+        ORDER BY MIN(i.id) DESC
+        LIMIT #{offset}, #{pageSize}
+    </select>
+
+    <select id="selectSellerSubOrderCount" resultType="java.lang.Long">
+        SELECT COUNT(DISTINCT i.sub_order_no)
+        FROM t_order_item i
+        WHERE i.is_deleted = 0
+          AND i.seller_user_id = #{sellerUserId}
+        <if test="fulfillStatus != null">
+            AND i.fulfill_status = #{fulfillStatus}
+        </if>
+    </select>
+
+    <!-- 条件更新：影响 0 行 = 状态已变（重复点击「确认完成」天然幂等） -->
+    <update id="updateFulfillStatusBySubOrderNo">
+        UPDATE t_order_item
+        SET fulfill_status = #{toStatus}
+        WHERE sub_order_no = #{subOrderNo}
+          AND is_deleted = 0
+          AND fulfill_status IN
+        <foreach collection="fromStatuses" item="s" open="(" separator="," close=")">
+            #{s}
+        </foreach>
+    </update>
+
+    <update id="updateFulfillStatusByOrderNo">
+        UPDATE t_order_item
+        SET fulfill_status = #{toStatus}
+        WHERE order_no = #{orderNo}
+          AND is_deleted = 0
+          AND fulfill_status IN
+        <foreach collection="fromStatuses" item="s" open="(" separator="," close=")">
+            #{s}
+        </foreach>
+    </update>
+
+    <select id="countNotInFulfillStatus" resultType="java.lang.Long">
+        SELECT COUNT(*) FROM t_order_item
+        WHERE order_no = #{orderNo}
+          AND is_deleted = 0
+          AND fulfill_status != #{fulfillStatus}
     </select>
 </mapper>

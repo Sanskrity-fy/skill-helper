@@ -41,3 +41,6 @@ build/
 application-dev-secret.yml
 deepseek-sessions.json
 deepseek-sessions.json.bak
+
+# 数据库迁移前的备份（含真实订单/地址数据，不进仓库）
+sql/backup_*.sql

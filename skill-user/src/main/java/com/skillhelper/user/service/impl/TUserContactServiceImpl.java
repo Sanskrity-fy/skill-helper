@@ -74,10 +74,57 @@ public class TUserContactServiceImpl implements TUserContactService {
             vo.setUserId(user.getId());
             vo.setUsername(user.getUsername());
             vo.setPhone(user.getPhone());
-            vo.setAddressText(formatAddress(firstAddress.get(user.getId())));
+            fillAddress(vo, firstAddress.get(user.getId()));
             result.add(vo);
         }
         return result;
+    }
+
+    @Override
+    public UserContactVo getUserAddress(Long userId, Long addressId) {
+        if (userId == null || addressId == null) {
+            return null;
+        }
+        // WHERE 同时带 id + user_id：越权只会查不到，不会把别人的地址内容带出来
+        TUserAddress address = addressMapper.selectByIdAndUserId(addressId, userId);
+        if (address == null) {
+            return null;
+        }
+        TUser user = userMapper.selectById(userId);
+        UserContactVo vo = new UserContactVo();
+        vo.setUserId(userId);
+        if (user != null) {
+            vo.setUsername(user.getUsername());
+            vo.setPhone(user.getPhone());
+        }
+        fillAddress(vo, address);
+        return vo;
+    }
+
+    /**
+     * 把地址实体摊平到 VO：既有 addressText 供「只需展示」的调用方直接用，
+     * 也有逐字段 + 经纬度供 skill-order 下单时做快照（拼串是拆不开的）。
+     */
+    private void fillAddress(UserContactVo vo, TUserAddress address) {
+        if (vo == null) {
+            return;
+        }
+        if (address == null) {
+            // 用户没有地址：全部留 null，前端要能区分「没设置」和「空串」
+            vo.setAddressText(null);
+            return;
+        }
+        vo.setAddressId(address.getId());
+        vo.setContactName(address.getContactName());
+        vo.setContactPhone(address.getContactPhone());
+        vo.setProvince(address.getProvince());
+        vo.setCity(address.getCity());
+        vo.setDistrict(address.getDistrict());
+        vo.setDetailAddress(address.getDetailAddress());
+        vo.setLng(address.getLng());
+        vo.setLat(address.getLat());
+        vo.setGeoStatus(address.getGeoStatus());
+        vo.setAddressText(formatAddress(address));
     }
 
     /** 省 市 区 详细地址；全空返回 null（前端要能区分「没设置地址」和「空串」） */

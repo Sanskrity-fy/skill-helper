@@ -59,7 +59,7 @@ public class TUser {
 
     /**逻辑删除(0正常 1删除)*/
     @TableLogic(value = "0", delval = "1")
-        private Integer isDeleted;
+    private Integer isDeleted;
 
     /**创建时间*/
     private LocalDateTime createTime;

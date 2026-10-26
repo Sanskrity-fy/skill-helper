@@ -49,6 +49,14 @@
             {{ row.province }} {{ row.city }} {{ row.district }}
           </p>
           <p class="addr-card__detail">{{ row.detailAddress }}</p>
+          <p class="addr-card__geo">
+            <template v-if="row.lng != null && row.lat != null">
+              📍 {{ Number(row.lng).toFixed(5) }}, {{ Number(row.lat).toFixed(5) }}
+            </template>
+            <template v-else>
+              未标点 · 订单里不显示距离
+            </template>
+          </p>
 
           <footer class="addr-card__foot">
             <span class="cell-mute" style="font-size: 12px">
@@ -124,6 +132,26 @@
           ></textarea>
         </div>
 
+        <!--
+          地图选点：顺手把坐标一起存下来。
+          为什么必须存坐标：订单要算买卖双方距离（并接高德展示位置），
+          只有文本地址的话每次都得调地理编码 API，QPS 与费用都吃不消。
+        -->
+        <div class="map-row">
+          <button type="button" class="btn btn--ghost btn--sm" @click="mapVisible = true">
+            🗺️ 在地图上选点
+          </button>
+          <span v-if="hasCoords" class="tag tag--ok">
+            已标点 {{ Number(form.lng).toFixed(5) }}, {{ Number(form.lat).toFixed(5) }}
+          </span>
+          <span v-else class="cell-mute" style="font-size: 12px">
+            未标点：不影响保存，但订单里算不出距离
+          </span>
+          <button v-if="hasCoords" type="button" class="btn--link" @click="clearCoords">
+            清除坐标
+          </button>
+        </div>
+
         <label class="checkbox" style="padding-left: 0">
           <input v-model="isDefaultChecked" type="checkbox" :disabled="defaultLocked" />
           <span>
@@ -139,6 +167,13 @@
         </div>
       </form>
     </AppModal>
+
+    <MapPicker
+      v-model="mapVisible"
+      :initial-lng="form.lng"
+      :initial-lat="form.lat"
+      @pick="onMapPicked"
+    />
   </div>
 </template>
 
@@ -146,6 +181,7 @@
 import { computed, onMounted, reactive, ref, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppModal from '../components/AppModal.vue'
+import MapPicker from '../components/MapPicker.vue'
 import {
   addAddress,
   deleteAddress,
@@ -194,10 +230,46 @@ const emptyForm = () => ({
   city: '',
   district: '',
   detailAddress: '',
+  // 高德 GCJ-02 坐标；null 表示没标点（订单里距离会显示「暂不可用」）
+  lng: null,
+  lat: null,
   isDefault: 0
 })
 const form = reactive(emptyForm())
 const isDefaultChecked = ref(false)
+
+/** 地图选点弹窗 */
+const mapVisible = ref(false)
+
+/**
+ * 是否已有有效坐标。
+ * 0,0 视为"没有坐标"——那是占位值，算距离会得出几千公里，比没有更糟。
+ */
+const hasCoords = computed(() => {
+  const lng = Number(form.lng)
+  const lat = Number(form.lat)
+  if (form.lng === null || form.lat === null) return false
+  if (!Number.isFinite(lng) || !Number.isFinite(lat)) return false
+  return !(lng === 0 && lat === 0)
+})
+
+/** 地图选点回调：结构性字段（省市区）直接覆盖，详细地址只在空着时填充，避免洗掉用户手打的门牌号 */
+function onMapPicked(picked) {
+  form.lng = picked.lng
+  form.lat = picked.lat
+  if (picked.province) form.province = picked.province
+  if (picked.city) form.city = picked.city
+  if (picked.district) form.district = picked.district
+  if (!form.detailAddress && picked.detailAddress) {
+    form.detailAddress = picked.detailAddress
+  }
+  toast.success('已填入坐标与省市区，可继续微调文字')
+}
+
+function clearCoords() {
+  form.lng = null
+  form.lat = null
+}
 
 /** 没有地址时新增的第一条一定是默认地址，勾选框锁死并说明原因 */
 const forceDefault = computed(() => !editing.value && rows.value.length === 0)
@@ -246,6 +318,8 @@ function openEdit(row) {
     city: row.city ?? '',
     district: row.district ?? '',
     detailAddress: row.detailAddress ?? '',
+    lng: row.lng ?? null,
+    lat: row.lat ?? null,
     isDefault: row.isDefault ?? 0
   })
   isDefaultChecked.value = row.isDefault === 1
@@ -279,11 +353,22 @@ async function save() {
       city: form.city,
       district: form.district,
       detailAddress: form.detailAddress,
+      // 坐标：只在有有效值时传（后端 BigDecimal，传 null 等于"不改"）
+      lng: hasCoords.value ? Number(form.lng) : null,
+      lat: hasCoords.value ? Number(form.lat) : null,
       // 编辑时始终显式带 isDefault：不传等于"不改"，
       // 用户取消勾选就变成"取消默认"，后端会自动补一条默认地址
       isDefault: isDefaultChecked.value ? 1 : 0
     }
     if (editing.value) {
+      // clearGeo：用户点过「清除坐标」时才置 true ——
+      // update 接口的 <if test="lng != null"> 表达不了"写入 NULL"，后端为它单开了一条语句
+      const editingHadCoords = rows.value.some(
+        (r) => r.id === form.id && r.lng != null && r.lat != null
+      )
+      if (editingHadCoords && !hasCoords.value) {
+        payload.clearGeo = true
+      }
       await updateAddress({ ...payload, id: form.id })
       toast.success('地址已更新')
     } else {
@@ -387,6 +472,21 @@ onMounted(load)
   color: var(--ink);
   line-height: 1.6;
   word-break: break-all;
+}
+
+.addr-card__geo {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--ink-mute);
+  font-variant-numeric: tabular-nums;
+}
+
+.map-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: -4px 0 12px;
 }
 
 .addr-card__foot {

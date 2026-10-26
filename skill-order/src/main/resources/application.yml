@@ -45,6 +45,24 @@ server:
 skillhelper:
   # skill-service 地址：留空走 Nacos 服务发现；本地不想起 Nacos 时可填 http://127.0.0.1:8082
   skill-service-url:
+  # skill-user 地址：下单时取买家收货地址 / 卖家默认地址用；同样留空走 Nacos
+  user-service-url:
+
+# 高德地图（Web 服务 API）—— 只用于算「买卖双方距离」
+#
+# 默认关闭：不配 key 时 DistanceService 自动降级成本地 Haversine 直线距离，
+# 只依赖双方地址的经纬度，不发任何外部请求。所以本地开发不需要申请 key 也能跑通下单。
+#
+# 注意 web-key 是【Web 服务】平台的 key，不是前端地图控件用的 JS API key，两者不能互换。
+# 打开方式：enabled: true + 填 web-key（建议放 application-dev-secret.yml）。
+amap:
+  enabled: false
+  web-key:
+  distance-url: https://restapi.amap.com/v3/distance
+  # 单次调用超时（毫秒）。取值偏小是刻意的：这是下单链路，宁可降级也不能卡住
+  timeout-ms: 800
+  # 路径规划策略：0 速度优先 / 1 费用优先 / 2 距离优先
+  strategy: "0"
 
 mybatis-plus:
   mapper-locations: classpath:mapper/**/*.xml

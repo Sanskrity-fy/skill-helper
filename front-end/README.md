@@ -47,17 +47,35 @@ npm run build        # 产物在 dist/
 
 ## 四、交易链路：下单 → 支付宝沙箱 → MQ → 确认完成
 
-### 4.1 订单状态（严格对齐 `common` 的 `OrderStatusEnum`）
+### 4.1 订单状态：**两层**模型（一单可多卖家）
 
-| 码 | 含义 | 谁会改 |
+一张订单可以包含多个卖家的技能，而履约是各卖家异步独立推进的，
+所以状态被拆成两层，**都存枚举名（VARCHAR）而不是数字码**：
+
+**父单 `t_order.order_status`（管钱）—— `OrderStatusEnum`**
+
+| 值 | 含义 | 谁会改 |
 | --- | --- | --- |
-| 1 | 待支付 | 下单时写入 |
-| 2 | 支付中 | 发起支付宝支付时（skill-pay 调 order 内部接口） |
-| 3 | 已支付 | 支付成功（MQ 消费 / 同步兜底） |
-| 4 | 支付失败 | 支付失败或被关闭（MQ 消费 / 同步兜底） |
-| 5 | 交易完成 | 买家点「确认完成」 |
+| `WAIT_PAY` | 待支付 | 下单时写入 |
+| `PAYING` | 支付中 | 发起支付宝支付时（skill-pay 调 order 内部接口） |
+| `PAID` | 已支付 | 支付成功（MQ 消费 / 同步兜底） |
+| `PAY_FAIL` | 支付失败 | 支付失败（MQ 消费 / 同步兜底），允许重新发起 |
+| `CLOSED` | 已关闭 | 未支付即取消（保留给 `order:cancel`，接口待开放） |
+| `FINISHED` | 交易完成 | **派生值**：所有子单都完成时才写 |
 
-> 建表时的列注释曾写成 0~4，已按枚举改成 1~5（`sql/` 里没有单独脚本，是直接 `ALTER TABLE ... MODIFY COLUMN` 更新的注释）。
+**子单 `t_order_item.fulfill_status`（管交付）—— `FulfillStatusEnum`**
+
+| 值 | 含义 | 谁会改 |
+| --- | --- | --- |
+| `WAIT_ACCEPT` | 待接单 | 下单时写入 |
+| `ACCEPTED` / `DELIVERED` | 已接单 / 已交付 | 卖家操作（`order:accept`/`order:deliver` 权限码已有，接口待开放） |
+| `FINISHED` | 已完成 | 买家确认完成 |
+| `REFUNDED` | 已退款 | 退款（`t_refund_record` 未落库，预留） |
+
+子单聚合根 = `(seller_user_id, sub_order_no)`，`sub_order_no` 形如 `{orderNo}-S1`，
+同一卖家的多条明细共享一个子单号。
+
+> 落库改成枚举名之后，SQL 里可以直接 `WHERE order_status = 'PAID'`，排查数据不用查码表。
 
 所有状态更新都是**带前置状态的条件 UPDATE**：影响 0 行即视为「状态已变/重复消息」，因此支付宝通知重复投递天然幂等。
 
@@ -66,12 +84,31 @@ npm run build        # 产物在 dist/
 | 场景 | 接口 | 说明 |
 | --- | --- | --- |
 | 技能市场 | `GET /service/skill/market/page` | 仅 `status=1`；支持 `categoryId`、`keyword`、`sort=priceAsc\|priceDesc`、分页；每行带类目名 + 卖家手机号 + 卖家默认地址 |
-| 下单 | `POST /order/create` | body `{ items:[{skillId,num}], remark? }`，价格/卖家由服务端查技能快照得出 |
-| 我的订单 | `GET /order/page`、`GET /order/{orderNo}` | 买家看自己的；订单详情带明细与状态流水 |
-| 确认完成 | `PUT /order/{orderNo}/finish` | 仅「已支付」可用，确认后变「交易完成」 |
+| 下单 | `POST /order/create` | body `{ items:[{skillId,num}], addressId, remark? }`；价格/卖家由服务端查技能快照得出；**允许跨卖家**，服务端按卖家自动拆子单 |
+| 我的订单（买家） | `GET /order/page`、`GET /order/{orderNo}` | `status` 传枚举名（如 `PAID`）；详情带 `subOrders[]`、地址快照与状态流水 |
+| 我卖出的（卖家） | `GET /order/seller/page` | `fulfillStatus` 传枚举名；按子单聚合；买家地址已模糊化 |
+| 确认完成（整单） | `PUT /order/{orderNo}/finish` | 仅 `PAID` 可用，一次结清全部子单 |
+| 确认完成（单个子单） | `PUT /order/sub/{subOrderNo}/finish` | 多卖家时按卖家逐个结单，父单等全部完成才变 `FINISHED` |
 | 发起支付 | `POST /pay/alipay/create` | 返回支付宝 `formHtml` + `payUrl`（金额只认订单） |
 | 主动查支付结果 | `POST /pay/alipay/query` | 收不到异步通知时的补偿，本地开发主要靠它 |
 | 支付宝异步通知 | `POST /pay/alipay/notify` | 网关白名单，靠验签 + app_id 校验，不走 JWT |
+
+### 4.2.1 地址快照与距离
+
+地址**不只存 `addressId`，而是整份快照**（`t_order_address`，下单后只增不改）：
+
+- `addr_type=1` 买家收货地址（一单一条）：由前端提交的 `addressId` 换取，
+  服务端按 `(当前登录用户, addressId)` 向 skill-user 取权威数据 —— 客户端提交地址文本一律不认。
+- `addr_type=2` 卖家服务地址（一单一卖家一条）：取卖家**默认地址**；卖家没填地址则不写这一行，订单照下。
+- 双方都存 `lng/lat`（高德 GCJ-02）：坐标在**保存地址时**解析一次（前端地图选点），
+  下单时快照过来，`distance_m` 记录「该卖家到买家的直线距离」并落库作为当时快照。
+- 距离算不出来（缺坐标 / 高德不可用）时字段为 `null`，页面显示「距离暂不可用」，**不阻塞下单**。
+- 卖家查看买家地址会被**模糊化**：详细地址隐去、姓名手机号打码、坐标保留 2 位小数（约 1km），
+  足以判断远近但不暴露精确住址；买家看自己的订单永远是完整地址。
+
+高德配置在 `skill-order` 的 `application.yml` 的 `amap` 节点，**默认关闭**：
+不配 key 时 `DistanceService` 自动降级成本地 Haversine 直线距离，不发任何外部请求。
+
 
 ### 4.3 支付为什么有两条回执路径
 
@@ -183,6 +220,36 @@ front-end/
 
 1. **退款**：`t_refund_record` 与订单退款态都还没有；`skill:refund:apply` / `order:refund:audit` 权限码已在库里但无接口。
 2. **AI 客服**：`skill-rag` 只有实体类，没有 Controller，`/rag/**` 路由虽然配了但没有接口可调。
-3. **下单时的收货地址快照**：`t_order` 没有 `address_id`，也没有收件人姓名/电话/地址快照。做履约时要补（`address_id` 供"再来一单"预填，快照防止用户改地址影响历史订单）。
-4. **token 无刷新机制**：过期后统一回登录页（`reason=expired`）。
-5. **没有自动化测试**：靠 `/debug` 页做接口连通性体检，靠 `sql/` 下的事务化校验脚本验证 SQL 行为。
+3. **购物车（Redis）**：本期只做订单重构，购物车独立一期。已定的 key 设计见下：
+   `cart:{userId}` → Hash，`field=skillId`，`value={"num","addTime","sellerUserId"}`；
+   **只存 skillId + num，不存成交价快照**（价格永远在结算时由服务端重新查，否则卖家改价后按旧价结算就是资损）；
+   加车用 Lua 脚本做「存在则累加并钳制到 99，不存在则 HSET」保证原子；上下限与下单保持一致（单品 1~99、最多 100 条）；
+   失效技能（下架/逻辑删除）在列表里渲染成「已失效」灰态而不是静默过滤。
+4. **卖家接单/交付接口**：`order:accept` / `order:deliver` 权限码已在库里，
+   `FulfillStatusEnum` 的 `ACCEPTED` / `DELIVERED` 也留好了，但接口未开放 ——
+   目前卖家只能看（`GET /order/seller/page`），推进履约的动作只有买家的「确认完成」。
+5. **实时位置**：目前只有「下单时的双方地址点位 + 距离」这层静态信息。
+   实时位置（卖家当前在哪）需要客户端持续上报 + 用户授权 + 仅订单进行中可见 + 不长期落库，
+   涉及隐私合规，明确留到后续独立迭代。
+6. **`t_pay_record.pay_status` 仍是数字码**（0 待支付 / 1 成功 / 2 失败），
+   本次只把「订单状态」改成了枚举名；支付流水表要不要一并改，等下次动支付模块时再统一。
+7. **token 无刷新机制**：过期后统一回登录页（`reason=expired`）。
+8. **没有自动化测试**：靠 `/debug` 页做接口连通性体检，靠 `sql/` 下的事务化校验脚本验证 SQL 行为。
+
+### 9.1 地图选点已就绪，但需要你自己填一个 key
+
+地址页的「🗺️ 在地图上选点」已经实现（`components/MapPicker.vue` + `utils/amap.js`）：
+点图放标点、拖标点微调、逆地理自动回填省市区、支持地点搜索与浏览器定位。
+**但高德 JS API 需要 key，仓库里没有（也不该有）**，所以默认走优雅降级 ——
+按钮照常可点，弹窗里显示配置步骤；不配 key 也能手工填地址保存，只是订单里算不出距离。
+
+三步启用：
+
+1. 到 https://console.amap.com/dev/key/app 建 **Web端(JS API)** 类型的应用，拿 `key` + `安全密钥`；
+2. `cd front-end && cp .env.example .env.local`，填 `VITE_AMAP_JS_KEY` / `VITE_AMAP_SECURITY_CODE`；
+3. 重启 `npm run dev`。
+
+> ⚠️ **两套 key 别混**：这里要的是 **JS API** key（域名白名单，浏览器用）；
+> 后端 `skill-order` 的 `amap.web-key` 是 **Web 服务** key（IP 白名单，算距离用），
+> 两者在控制台是两个独立应用，不能互换。前端没配 key 只是算不出距离（显示「暂不可用」），
+> 后端没配 key 时用 Haversine 直线距离兜底 —— 两处互不影响。

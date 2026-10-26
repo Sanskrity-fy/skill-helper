@@ -114,6 +114,37 @@
             <textarea v-model.trim="remark" class="textarea" maxlength="500" placeholder="可选，如交付时间要求" style="min-height: 64px"></textarea>
           </div>
 
+          <!--
+            下单必须选收货地址：后端 /order/create 需要 addressId。
+            只传 id、不传地址文本 —— 服务端会按 (当前登录用户, addressId) 取权威数据做快照。
+          -->
+          <div class="field" style="margin-bottom: 0">
+            <label class="field__label">收货地址 <span class="cell-mute">（必选）</span></label>
+            <select
+              v-if="addresses.length"
+              v-model="addressId"
+              class="select input--inline"
+              style="width: 100%"
+            >
+              <option v-for="a in addresses" :key="a.id" :value="a.id">
+                {{ a.isDefault === 1 ? '【默认】' : '' }}{{ a.contactName }} {{ a.contactPhone }} ·
+                {{ addressText(a) }}
+              </option>
+            </select>
+            <div v-else class="alert alert--warn" style="margin-top: 6px">
+              你还没有收货地址，请先到
+              <RouterLink to="/address">地址页</RouterLink>
+              新增一条再下单。
+            </div>
+            <div
+              v-if="addresses.length"
+              class="cell-mute"
+              style="font-size: 12px; margin-top: 4px"
+            >
+              订单会保存该地址的快照，之后改地址簿不影响历史订单。
+            </div>
+          </div>
+
           <div class="alert alert--info">
             合计：<b>{{ formatPrice(subtotal) }}</b>
             （金额由服务端按技能当前价格计算，前端显示仅供参考，
@@ -138,7 +169,11 @@
       <template #footer>
         <template v-if="buyStep === 'confirm'">
           <button class="btn btn--ghost" @click="buyVisible = false">取消</button>
-          <button class="btn" :disabled="submitting" @click="submitOrder">
+          <button
+            class="btn"
+            :disabled="submitting || !addressId"
+            @click="submitOrder"
+          >
             {{ submitting ? '提交中…' : '确认下单' }}
           </button>
         </template>
@@ -155,12 +190,13 @@
 
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { RouterLink, useRouter } from 'vue-router'
 import AppModal from '../components/AppModal.vue'
 import PaginationBar from '../components/PaginationBar.vue'
 import { listEnabledCategories } from '../api/category'
 import { pageMarketSkills } from '../api/skill'
 import { createOrder } from '../api/order'
+import { listAddresses } from '../api/address'
 import { createPay, openAlipayCashier } from '../api/pay'
 import { formatDateTime, formatPrice } from '../utils/format'
 import { toast, toastError } from '../utils/toast'
@@ -183,6 +219,28 @@ const remark = ref('')
 const submitting = ref(false)
 const paying = ref(false)
 const createdOrderNo = ref('')
+
+/** 我的收货地址（下单必选一条；默认地址排第一，所以直接选第一项） */
+const addresses = ref([])
+const addressId = ref('')
+
+function addressText(a) {
+  if (!a) return ''
+  return [a.province, a.city, a.district, a.detailAddress].filter(Boolean).join(' ')
+}
+
+async function loadAddresses() {
+  try {
+    addresses.value = (await listAddresses()) ?? []
+    // 有地址就默认选第一条（后端保证默认地址排最前）
+    if (!addressId.value && addresses.value.length) {
+      addressId.value = addresses.value[0].id
+    }
+  } catch (e) {
+    addresses.value = []
+    toastError(e, '收货地址加载失败')
+  }
+}
 
 const subtotal = computed(() => {
   const price = Number(currentSkill.value?.price ?? 0)
@@ -244,6 +302,8 @@ function openBuy(skill) {
   buyStep.value = 'confirm'
   createdOrderNo.value = ''
   buyVisible.value = true
+  // 每次打开都刷新一次地址：用户可能刚在地址页新增/换了默认地址
+  loadAddresses()
 }
 
 async function submitOrder() {
@@ -252,10 +312,15 @@ async function submitOrder() {
     toast.warn('购买份数必须是 1~99 的整数')
     return
   }
+  if (!addressId.value) {
+    toast.warn('请先选择收货地址')
+    return
+  }
   submitting.value = true
   try {
     const orderNo = await createOrder({
       items: [{ skillId: currentSkill.value.id, num: count }],
+      addressId: addressId.value,
       remark: remark.value || null
     })
     createdOrderNo.value = orderNo
@@ -294,6 +359,7 @@ function goOrders() {
 
 onMounted(() => {
   loadCategories()
+  loadAddresses()
   load()
 })
 </script>

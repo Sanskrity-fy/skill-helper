@@ -63,4 +63,13 @@ public interface TUserAddressMapper {
 
     /** 把指定地址设为默认 */
     int setDefaultById(@Param("id") Long id, @Param("userId") Long userId);
+
+    /**
+     * 清除坐标（lng/lat 置 NULL、geo_status 归 0）。
+     *
+     * 为什么需要单独一条语句：update 用的是 `<if test="lng != null">`，
+     * 「不传 = 不改」；而「清除」要写的正是 NULL，用同一个 update 表达不出来。
+     * 用户在编辑页点「清除坐标」时走这条。
+     */
+    int clearGeo(@Param("id") Long id, @Param("userId") Long userId);
 }

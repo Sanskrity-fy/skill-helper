@@ -1,9 +1,13 @@
 package com.skillhelper.user.dto;
 
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
+
+import java.math.BigDecimal;
 
 /**
  * @author FY
@@ -53,6 +57,21 @@ public class TUserAddressAddDto {
     @NotBlank(message = "详细地址不能为空")
     @Size(max = 255, message = "详细地址不能超过255个字符")
     private String detailAddress;
+
+    /*
+     * 高德 GCJ-02 坐标，可不传。
+     *
+     * 前端建议用高德 JS API 的地图选点控件让用户点位置，点完把 lng/lat 一起提交；
+     * 这样后端完全不需要调「地理编码 API」，省 QPS 也省费用。
+     * 不传则该地址无法参与距离计算（下单时订单里的距离为 null），但不影响下单。
+     */
+    @DecimalMin(value = "-180.0", message = "经度范围是 -180 ~ 180")
+    @DecimalMax(value = "180.0", message = "经度范围是 -180 ~ 180")
+    private BigDecimal lng;
+
+    @DecimalMin(value = "-90.0", message = "纬度范围是 -90 ~ 90")
+    @DecimalMax(value = "90.0", message = "纬度范围是 -90 ~ 90")
+    private BigDecimal lat;
 
     /*是否设为默认(0否1是)，可不传*/
     private Integer isDefault;

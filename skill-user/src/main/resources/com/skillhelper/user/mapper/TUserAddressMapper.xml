@@ -12,9 +12,11 @@
 
     <insert id="insert" useGeneratedKeys="true" keyProperty="id">
         INSERT INTO t_user_address (user_id, contact_name, contact_phone, province, city, district,
-                                    detail_address, is_default, is_deleted, create_time, update_time)
+                                    detail_address, lng, lat, geo_status,
+                                    is_default, is_deleted, create_time, update_time)
         VALUES (#{userId}, #{contactName}, #{contactPhone}, #{province}, #{city}, #{district},
-                #{detailAddress}, #{isDefault}, #{isDeleted}, #{createTime}, #{updateTime})
+                #{detailAddress}, #{lng}, #{lat}, #{geoStatus},
+                #{isDefault}, #{isDeleted}, #{createTime}, #{updateTime})
     </insert>
 
     <!-- 部分更新：只覆盖传了值的字段；WHERE 带 user_id，改不到别人的地址 -->
@@ -27,6 +29,10 @@
             <if test="city != null">city = #{city},</if>
             <if test="district != null">district = #{district},</if>
             <if test="detailAddress != null">detail_address = #{detailAddress},</if>
+            <!-- 坐标允许单独更新：用户只在地图上重新点了位置、文字没改 -->
+            <if test="lng != null">lng = #{lng},</if>
+            <if test="lat != null">lat = #{lat},</if>
+            <if test="geoStatus != null">geo_status = #{geoStatus},</if>
             <if test="isDefault != null">is_default = #{isDefault},</if>
             update_time = #{updateTime}
         </set>
@@ -49,9 +55,17 @@
         WHERE id = #{id} AND user_id = #{userId} AND is_deleted = 0
     </update>
 
+    <!-- 清除坐标：update 语句里 <if test="lng != null"> 表达不了"写入 NULL"，所以单独一条 -->
+    <update id="clearGeo">
+        UPDATE t_user_address
+        SET lng = NULL, lat = NULL, geo_status = 0, update_time = NOW()
+        WHERE id = #{id} AND user_id = #{userId} AND is_deleted = 0
+    </update>
+
     <select id="selectByIdAndUserId" resultType="com.skillhelper.user.entity.TUserAddress">
         SELECT id, user_id, contact_name, contact_phone, province, city, district,
-               detail_address, is_default, is_deleted, create_time, update_time
+               detail_address, lng, lat, geo_status,
+               is_default, is_deleted, create_time, update_time
         FROM t_user_address
         WHERE id = #{id} AND user_id = #{userId} AND is_deleted = 0
     </select>
@@ -59,7 +73,8 @@
     <!-- 默认地址永远排第一，方便前端直接取 list[0] 当"当前收货地址" -->
     <select id="selectByUserId" resultType="com.skillhelper.user.entity.TUserAddress">
         SELECT id, user_id, contact_name, contact_phone, province, city, district,
-               detail_address, is_default, is_deleted, create_time, update_time
+               detail_address, lng, lat, geo_status,
+               is_default, is_deleted, create_time, update_time
         FROM t_user_address
         WHERE user_id = #{userId} AND is_deleted = 0
         ORDER BY is_default DESC, update_time DESC, id DESC
@@ -68,7 +83,8 @@
     <!-- 内部接口用：一次查出多个用户的地址，默认地址排前面 -->
     <select id="selectByUserIds" resultType="com.skillhelper.user.entity.TUserAddress">
         SELECT id, user_id, contact_name, contact_phone, province, city, district,
-               detail_address, is_default, is_deleted, create_time, update_time
+               detail_address, lng, lat, geo_status,
+               is_default, is_deleted, create_time, update_time
         FROM t_user_address
         WHERE is_deleted = 0
           AND user_id IN
@@ -80,7 +96,8 @@
 
     <select id="selectLatestByUserId" resultType="com.skillhelper.user.entity.TUserAddress">
         SELECT id, user_id, contact_name, contact_phone, province, city, district,
-               detail_address, is_default, is_deleted, create_time, update_time
+               detail_address, lng, lat, geo_status,
+               is_default, is_deleted, create_time, update_time
         FROM t_user_address
         WHERE user_id = #{userId} AND is_deleted = 0
         <if test="excludeId != null">AND id != #{excludeId}</if>

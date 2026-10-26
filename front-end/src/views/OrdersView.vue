@@ -3,10 +3,18 @@
     <section class="card">
       <div class="card__head">
         <div>
-          <h2 class="card__title">我的订单</h2>
+          <h2 class="card__title">{{ isSellerTab ? '我卖出的' : '我的订单' }}</h2>
           <p class="card__desc">
-            对应 GET /order/page。状态取值对齐后端 OrderStatusEnum：
-            1 待支付 / 2 支付中 / 3 已支付 / 4 支付失败 / 5 交易完成
+            <template v-if="isSellerTab">
+              对应 GET /order/seller/page。按子单（{{ '{orderNo}-S{n}' }}）聚合：
+              一个子单 = 你在某张订单里的那一份，履约状态见 FulfillStatusEnum。
+              买家收货地址已模糊化，只保留区县与约 1km 精度的点位。
+            </template>
+            <template v-else>
+              对应 GET /order/page。父单状态（OrderStatusEnum）只表示「钱」：
+              WAIT_PAY 待支付 / PAYING 支付中 / PAID 已支付 / PAY_FAIL 支付失败 / CLOSED 已关闭 / FINISHED 交易完成。
+              交付进度看子单的履约状态。
+            </template>
           </p>
         </div>
         <div class="row">
@@ -16,94 +24,219 @@
         </div>
       </div>
 
-      <div class="row" style="margin-bottom: 14px">
-        <select v-model="query.status" class="select input--inline" @change="search">
+      <div class="row" style="margin-bottom: 14px; gap: 10px; flex-wrap: wrap">
+        <div class="row" style="gap: 0">
+          <button
+            class="btn btn--sm"
+            :class="!isSellerTab ? '' : 'btn--ghost'"
+            @click="switchTab(false)"
+          >
+            我买的
+          </button>
+          <button
+            class="btn btn--sm"
+            :class="isSellerTab ? '' : 'btn--ghost'"
+            style="margin-left: 6px"
+            @click="switchTab(true)"
+          >
+            我卖出的
+          </button>
+        </div>
+
+        <select v-if="!isSellerTab" v-model="query.status" class="select input--inline" @change="search">
           <option value="">全部状态</option>
-          <option v-for="opt in ORDER_STATUS_OPTIONS" :key="opt.value" :value="String(opt.value)">
+          <option v-for="opt in ORDER_STATUS_OPTIONS" :key="opt.value" :value="opt.value">
+            {{ opt.label }}
+          </option>
+        </select>
+        <select v-else v-model="query.fulfillStatus" class="select input--inline" @change="search">
+          <option value="">全部履约状态</option>
+          <option v-for="opt in FULFILL_STATUS_OPTIONS" :key="opt.value" :value="opt.value">
             {{ opt.label }}
           </option>
         </select>
       </div>
 
       <div v-if="loading" class="loading">加载中…</div>
-      <div v-else-if="!rows.length" class="empty">
-        还没有订单。去<RouterLink to="/market">技能市场</RouterLink>挑一个技能下单吧。
-      </div>
-      <div v-else class="stack" style="gap: 12px">
-        <article v-for="row in rows" :key="row.orderNo" class="order-card">
-          <header class="order-card__head">
-            <div class="row" style="gap: 10px">
-              <code class="order-card__no">{{ row.orderNo }}</code>
-              <span class="tag" :class="`tag--${orderStatusMeta(row.orderStatus).tone}`">
-                {{ orderStatusMeta(row.orderStatus).label }}
+
+      <!-- ================= 买家视角 ================= -->
+      <template v-else-if="!isSellerTab">
+        <div v-if="!rows.length" class="empty">
+          还没有订单。去<RouterLink to="/market">技能市场</RouterLink>挑一个技能下单吧。
+        </div>
+        <div v-else class="stack" style="gap: 12px">
+          <article v-for="row in rows" :key="row.orderNo" class="order-card">
+            <header class="order-card__head">
+              <div class="row" style="gap: 10px; flex-wrap: wrap">
+                <code class="order-card__no">{{ row.orderNo }}</code>
+                <span class="tag" :class="`tag--${orderStatusMeta(row.orderStatus).tone}`">
+                  {{ row.statusDesc || orderStatusMeta(row.orderStatus).label }}
+                </span>
+                <span v-if="row.sellerCount > 1" class="tag tag--info">{{ row.sellerCount }} 个服务商</span>
+                <span v-if="row.sellerDistanceM != null" class="tag tag--muted">
+                  最近 {{ formatDistance(row.sellerDistanceM) }}
+                </span>
+              </div>
+              <span class="cell-mute" style="font-size: 12px">下单 {{ formatDateTime(row.createTime) }}</span>
+            </header>
+
+            <!-- 按卖家分组展示：每个子单可以独立确认完成 -->
+            <div class="suborder-list">
+              <div v-for="sub in row.subOrders" :key="sub.subOrderNo" class="suborder">
+                <div class="suborder__head">
+                  <code class="suborder__no">{{ sub.subOrderNo }}</code>
+                  <span class="tag" :class="`tag--${fulfillStatusMeta(sub.fulfillStatus).tone}`">
+                    {{ sub.fulfillStatusDesc || fulfillStatusMeta(sub.fulfillStatus).label }}
+                  </span>
+                  <span class="cell-mute" style="font-size: 12px">
+                    服务商 #{{ sub.sellerUserId }}
+                    <template v-if="sub.distanceM != null"> · 相距 {{ formatDistance(sub.distanceM) }}</template>
+                  </span>
+                  <button
+                    v-if="canFinishSub(row, sub)"
+                    class="btn btn--sm btn--ok"
+                    style="margin-left: auto"
+                    :disabled="finishingNo === sub.subOrderNo"
+                    @click="confirmFinishSub(sub)"
+                  >
+                    {{ finishingNo === sub.subOrderNo ? '提交中…' : '确认这个小单完成' }}
+                  </button>
+                </div>
+
+                <div class="order-card__items">
+                  <div v-for="item in sub.items" :key="item.skillId" class="order-item">
+                    <span class="order-item__title">{{ item.skillTitle }}</span>
+                    <span class="cell-mute">{{ formatPrice(item.skillPrice) }} × {{ item.num }}</span>
+                    <span class="cell-strong">{{ formatPrice(item.subtotal) }}</span>
+                  </div>
+                </div>
+
+                <div v-if="sub.sellerAddress" class="addr-line">
+                  <span class="cell-mute">服务地址</span>
+                  {{ sub.sellerAddress.addressText || '—' }}
+                  <span v-if="sub.sellerAddress.contactPhone" class="cell-mute">
+                    · {{ sub.sellerAddress.contactPhone }}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <footer class="order-card__foot">
+              <div class="cell-mute" style="font-size: 12.5px">
+                实付 <b style="color: var(--danger); font-size: 15px">{{ formatPrice(row.payAmount) }}</b>
+                <span v-if="row.payTime"> · 支付于 {{ formatDateTime(row.payTime) }}</span>
+                <span v-if="row.finishTime"> · 完成于 {{ formatDateTime(row.finishTime) }}</span>
+                <template v-if="row.buyerAddress">
+                  · 收货 {{ row.buyerAddress.addressText || '—' }}
+                </template>
+              </div>
+              <div class="row" style="gap: 8px">
+                <button class="btn--link" @click="openDetail(row)">详情</button>
+                <template v-if="row.payable">
+                  <button class="btn btn--sm" :disabled="payingNo === row.orderNo" @click="pay(row)">
+                    {{ payingNo === row.orderNo ? '跳转中…' : '去支付' }}
+                  </button>
+                  <button class="btn--link" :disabled="queryingNo === row.orderNo" @click="queryResult(row)">
+                    {{ queryingNo === row.orderNo ? '查询中…' : '查询支付结果' }}
+                  </button>
+                </template>
+                <button
+                  v-else-if="row.finishable"
+                  class="btn btn--sm btn--ok"
+                  :disabled="finishingNo === row.orderNo"
+                  @click="confirmFinish(row)"
+                >
+                  {{ finishingNo === row.orderNo ? '提交中…' : '全部确认完成' }}
+                </button>
+              </div>
+            </footer>
+          </article>
+        </div>
+      </template>
+
+      <!-- ================= 卖家视角 ================= -->
+      <template v-else>
+        <div v-if="!soldRows.length" class="empty">还没有卖出的子单。</div>
+        <div v-else class="stack" style="gap: 12px">
+          <article v-for="sub in soldRows" :key="sub.subOrderNo" class="order-card">
+            <header class="order-card__head">
+              <div class="row" style="gap: 10px; flex-wrap: wrap">
+                <code class="order-card__no">{{ sub.subOrderNo }}</code>
+                <span class="tag" :class="`tag--${fulfillStatusMeta(sub.fulfillStatus).tone}`">
+                  {{ sub.fulfillStatusDesc || fulfillStatusMeta(sub.fulfillStatus).label }}
+                </span>
+                <span class="tag" :class="`tag--${orderStatusMeta(sub.orderStatus).tone}`">
+                  {{ sub.orderStatusDesc || orderStatusMeta(sub.orderStatus).label }}
+                </span>
+                <span v-if="sub.distanceM != null" class="tag tag--muted">
+                  相距 {{ formatDistance(sub.distanceM) }}
+                </span>
+              </div>
+              <span class="cell-mute" style="font-size: 12px">
+                订单 {{ sub.orderNo }} · {{ formatDateTime(sub.createTime) }}
+              </span>
+            </header>
+
+            <div class="order-card__items">
+              <div v-for="item in sub.items" :key="item.skillId" class="order-item">
+                <span class="order-item__title">{{ item.skillTitle }}</span>
+                <span class="cell-mute">{{ formatPrice(item.skillPrice) }} × {{ item.num }}</span>
+                <span class="cell-strong">{{ formatPrice(item.subtotal) }}</span>
+              </div>
+            </div>
+
+            <div v-if="sub.buyerAddress" class="addr-line">
+              <span class="cell-mute">买家地址</span>
+              {{ sub.buyerAddress.addressText || '—' }}
+              <span class="cell-mute">
+                · {{ sub.buyerAddress.contactName }}
+                <template v-if="sub.buyerAddress.contactPhone"> / {{ sub.buyerAddress.contactPhone }}</template>
+              </span>
+              <span v-if="sub.buyerAddress.masked" class="tag tag--muted" style="margin-left: 6px">
+                已模糊
               </span>
             </div>
-            <span class="cell-mute" style="font-size: 12px">下单 {{ formatDateTime(row.createTime) }}</span>
-          </header>
 
-          <div class="order-card__items">
-            <div v-for="item in row.items" :key="item.skillId" class="order-item">
-              <span class="order-item__title">{{ item.skillTitle }}</span>
-              <span class="cell-mute">{{ formatPrice(item.skillPrice) }} × {{ item.num }}</span>
-              <span class="cell-strong">{{ formatPrice(item.subtotal) }}</span>
-            </div>
-          </div>
-
-          <footer class="order-card__foot">
-            <div class="cell-mute" style="font-size: 12.5px">
-              实付 <b style="color: var(--danger); font-size: 15px">{{ formatPrice(row.payAmount) }}</b>
-              <span v-if="row.payTime"> · 支付于 {{ formatDateTime(row.payTime) }}</span>
-              <span v-if="row.finishTime"> · 完成于 {{ formatDateTime(row.finishTime) }}</span>
-            </div>
-            <div class="row" style="gap: 8px">
-              <button class="btn--link" @click="openDetail(row)">详情</button>
-              <template v-if="ORDER_PAYABLE_STATUSES.includes(row.orderStatus)">
-                <button class="btn btn--sm" :disabled="payingNo === row.orderNo" @click="pay(row)">
-                  {{ payingNo === row.orderNo ? '跳转中…' : '去支付' }}
-                </button>
-                <button class="btn--link" :disabled="queryingNo === row.orderNo" @click="queryResult(row)">
-                  {{ queryingNo === row.orderNo ? '查询中…' : '查询支付结果' }}
-                </button>
-              </template>
-              <button
-                v-else-if="row.orderStatus === 3"
-                class="btn btn--sm btn--ok"
-                :disabled="finishingNo === row.orderNo"
-                @click="confirmFinish(row)"
-              >
-                {{ finishingNo === row.orderNo ? '提交中…' : '确认完成' }}
-              </button>
-            </div>
-          </footer>
-        </article>
-      </div>
+            <footer class="order-card__foot">
+              <div class="cell-mute" style="font-size: 12.5px">
+                本单金额
+                <b style="color: var(--danger); font-size: 15px">{{ formatPrice(sub.subtotal) }}</b>
+                （{{ sub.itemCount }} 项）
+              </div>
+              <div class="row" style="gap: 8px">
+                <button class="btn--link" @click="openDetailByNo(sub.orderNo)">查看订单</button>
+              </div>
+            </footer>
+          </article>
+        </div>
+      </template>
 
       <PaginationBar :page-num="pageNum" :page-size="pageSize" :total="total" @change="onPageChange" />
     </section>
 
-    <AppModal v-model="detailVisible" :title="`订单详情 ${detail?.orderNo ?? ''}`" width="640px">
+    <AppModal v-model="detailVisible" :title="`订单详情 ${detail?.orderNo ?? ''}`" width="680px">
       <div v-if="detailLoading" class="loading">加载中…</div>
       <template v-else-if="detail">
         <div class="grid grid--2" style="gap: 0 18px">
           <dl class="kv">
             <dt>订单号</dt>
             <dd>{{ detail.orderNo }}</dd>
-            <dt>状态</dt>
+            <dt>支付状态</dt>
             <dd>
               <span class="tag" :class="`tag--${orderStatusMeta(detail.orderStatus).tone}`">
                 {{ detail.statusDesc }}
               </span>
             </dd>
-            <dt>买家 ID</dt>
-            <dd>{{ detail.buyerUserId }}</dd>
-            <dt>卖家 ID</dt>
-            <dd>{{ detail.sellerUserId }}</dd>
+            <dt>服务商数</dt>
+            <dd>{{ detail.sellerCount }}</dd>
           </dl>
           <dl class="kv">
             <dt>订单金额</dt>
             <dd>{{ formatPrice(detail.totalAmount) }}</dd>
             <dt>实付金额</dt>
             <dd class="cell-strong">{{ formatPrice(detail.payAmount) }}</dd>
+            <dt>距离</dt>
+            <dd>{{ detail.sellerDistanceM != null ? formatDistance(detail.sellerDistanceM) : '暂不可用' }}</dd>
             <dt>创建时间</dt>
             <dd>{{ formatDateTime(detail.createTime) }}</dd>
             <dt>备注</dt>
@@ -111,26 +244,61 @@
           </dl>
         </div>
 
-        <h3 class="card__title" style="margin: 16px 0 8px">明细</h3>
-        <div class="table-wrap">
-          <table class="data">
-            <thead>
-              <tr>
-                <th>技能</th>
-                <th style="width: 120px">单价</th>
-                <th style="width: 80px">份数</th>
-                <th style="width: 120px">小计</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="item in detail.items" :key="item.skillId">
-                <td>{{ item.skillTitle }}</td>
-                <td>{{ formatPrice(item.skillPrice) }}</td>
-                <td>{{ item.num }}</td>
-                <td class="cell-strong">{{ formatPrice(item.subtotal) }}</td>
-              </tr>
-            </tbody>
-          </table>
+        <div v-if="detail.buyerAddress" class="addr-block">
+          <div class="addr-block__title">收货地址（下单时快照）</div>
+          <div>{{ detail.buyerAddress.contactName }} {{ detail.buyerAddress.contactPhone }}</div>
+          <div class="cell-mute">{{ detail.buyerAddress.addressText || '—' }}</div>
+          <div v-if="detail.buyerAddress.lng != null" class="cell-mute" style="font-size: 12px">
+            坐标 {{ detail.buyerAddress.lng }}, {{ detail.buyerAddress.lat }}
+            <span v-if="detail.buyerAddress.masked" class="tag tag--muted" style="margin-left: 6px">已模糊</span>
+          </div>
+        </div>
+
+        <h3 class="card__title" style="margin: 16px 0 8px">子单与明细</h3>
+        <div v-for="sub in detail.subOrders" :key="sub.subOrderNo" class="detail-sub">
+          <div class="row" style="gap: 8px; margin-bottom: 6px; flex-wrap: wrap">
+            <code class="order-card__no">{{ sub.subOrderNo }}</code>
+            <span class="tag" :class="`tag--${fulfillStatusMeta(sub.fulfillStatus).tone}`">
+              {{ sub.fulfillStatusDesc }}
+            </span>
+            <span class="cell-mute" style="font-size: 12px">
+              服务商 #{{ sub.sellerUserId }} · 小计 {{ formatPrice(sub.subtotal) }}
+            </span>
+            <button
+              v-if="canFinishSub(detail, sub)"
+              class="btn btn--sm btn--ok"
+              style="margin-left: auto"
+              :disabled="finishingNo === sub.subOrderNo"
+              @click="confirmFinishSub(sub, true)"
+            >
+              {{ finishingNo === sub.subOrderNo ? '提交中…' : '确认完成' }}
+            </button>
+          </div>
+          <div class="table-wrap">
+            <table class="data">
+              <thead>
+                <tr>
+                  <th>技能</th>
+                  <th style="width: 110px">单价</th>
+                  <th style="width: 70px">份数</th>
+                  <th style="width: 110px">小计</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="item in sub.items" :key="item.skillId">
+                  <td>{{ item.skillTitle }}</td>
+                  <td>{{ formatPrice(item.skillPrice) }}</td>
+                  <td>{{ item.num }}</td>
+                  <td class="cell-strong">{{ formatPrice(item.subtotal) }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div v-if="sub.sellerAddress" class="addr-line">
+            <span class="cell-mute">服务地址</span>
+            {{ sub.sellerAddress.addressText || '—' }}
+            <span v-if="sub.distanceM != null" class="cell-mute"> · {{ formatDistance(sub.distanceM) }}</span>
+          </div>
         </div>
 
         <h3 class="card__title" style="margin: 16px 0 8px">状态流水</h3>
@@ -141,8 +309,7 @@
             <span class="timeline__desc">
               {{ log.operateDesc }}
               <span class="cell-mute">
-                （{{ log.beforeStatus == null ? '—' : statusLabel(log.beforeStatus) }}
-                → {{ statusLabel(log.afterStatus) }}）
+                （{{ log.beforeStatusDesc || '—' }} → {{ log.afterStatusDesc || '—' }}）
               </span>
             </span>
           </li>
@@ -160,18 +327,40 @@ import { onMounted, reactive, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import AppModal from '../components/AppModal.vue'
 import PaginationBar from '../components/PaginationBar.vue'
-import { finishOrder, getOrder, pageOrders } from '../api/order'
+import { finishOrder, finishSubOrder, getOrder, pageOrders, pageSoldSubOrders } from '../api/order'
 import { createPay, openAlipayCashier, queryPay } from '../api/pay'
-import { ORDER_PAYABLE_STATUSES, ORDER_STATUS_OPTIONS, orderStatusMeta } from '../utils/constants'
+import {
+  FULFILL_FINISHABLE_STATUSES,
+  FULFILL_STATUS_OPTIONS,
+  ORDER_STATUS_OPTIONS,
+  formatDistance,
+  fulfillStatusMeta,
+  orderStatusMeta
+} from '../utils/constants'
 import { formatDateTime, formatPrice } from '../utils/format'
 import { toast, toastError } from '../utils/toast'
 
+/** 父单是否可确认完成：优先用后端给的 finishable，兜底按本地枚举判断 */
+function isFinishable(order) {
+  if (typeof order?.finishable === 'boolean') return order.finishable
+  return order?.orderStatus === 'PAID'
+}
+
+/** 某个子单当前能不能确认完成 */
+function canFinishSub(order, sub) {
+  if (!isFinishable(order)) return false
+  return FULFILL_FINISHABLE_STATUSES.includes(sub?.fulfillStatus)
+}
+
+const isSellerTab = ref(false)
+
 const rows = ref([])
+const soldRows = ref([])
 const loading = ref(false)
 const total = ref(0)
 const pageNum = ref(1)
 const pageSize = ref(10)
-const query = reactive({ status: '' })
+const query = reactive({ status: '', fulfillStatus: '' })
 
 const payingNo = ref('')
 const queryingNo = ref('')
@@ -181,27 +370,42 @@ const detailVisible = ref(false)
 const detailLoading = ref(false)
 const detail = ref(null)
 
-function statusLabel(code) {
-  return orderStatusMeta(code).label
-}
-
 async function load() {
   loading.value = true
   try {
-    const data = await pageOrders({
-      pageNum: pageNum.value,
-      pageSize: pageSize.value,
-      status: query.status || undefined
-    })
-    rows.value = data?.records ?? []
-    total.value = Number(data?.total ?? 0)
+    if (isSellerTab.value) {
+      const data = await pageSoldSubOrders({
+        pageNum: pageNum.value,
+        pageSize: pageSize.value,
+        fulfillStatus: query.fulfillStatus || undefined
+      })
+      soldRows.value = data?.records ?? []
+      total.value = Number(data?.total ?? 0)
+    } else {
+      const data = await pageOrders({
+        pageNum: pageNum.value,
+        pageSize: pageSize.value,
+        status: query.status || undefined
+      })
+      rows.value = data?.records ?? []
+      total.value = Number(data?.total ?? 0)
+    }
   } catch (e) {
     rows.value = []
+    soldRows.value = []
     total.value = 0
     toastError(e, '订单列表加载失败')
   } finally {
     loading.value = false
   }
+}
+
+function switchTab(seller) {
+  if (isSellerTab.value === seller) return
+  isSellerTab.value = seller
+  pageNum.value = 1
+  total.value = 0
+  load()
 }
 
 function search() {
@@ -250,14 +454,14 @@ async function queryResult(row) {
 }
 
 async function confirmFinish(row) {
-  if (!window.confirm(`确认订单「${row.orderNo}」已完成？确认后订单状态变为「交易完成」，不可撤销。`)) {
+  if (!window.confirm(`确认订单「${row.orderNo}」全部完成？所有子单会一起结单，不可撤销。`)) {
     return
   }
   finishingNo.value = row.orderNo
   try {
     await finishOrder(row.orderNo)
-    toast.success('已确认完成')
-    load()
+    toast.success('已确认全部完成')
+    await refreshAfterFinish()
   } catch (e) {
     toastError(e, '确认完成失败')
   } finally {
@@ -265,12 +469,44 @@ async function confirmFinish(row) {
   }
 }
 
+async function confirmFinishSub(sub, fromDetail = false) {
+  if (!window.confirm(`确认子单「${sub.subOrderNo}」已完成？不可撤销。`)) {
+    return
+  }
+  finishingNo.value = sub.subOrderNo
+  try {
+    await finishSubOrder(sub.subOrderNo)
+    toast.success('已确认该子单完成')
+    await refreshAfterFinish({ fromDetail, orderNo: sub.orderNo })
+  } catch (e) {
+    toastError(e, '确认完成失败')
+  } finally {
+    finishingNo.value = ''
+  }
+}
+
+/** 确认完成之后：列表要刷新，详情弹窗如果开着也要重新拉一次（父单可能刚流转到 FINISHED） */
+async function refreshAfterFinish({ fromDetail = false, orderNo } = {}) {
+  if (fromDetail && orderNo) {
+    try {
+      detail.value = await getOrder(orderNo)
+    } catch {
+      /* 详情刷新失败不影响列表 */
+    }
+  }
+  await load()
+}
+
 async function openDetail(row) {
+  await openDetailByNo(row.orderNo)
+}
+
+async function openDetailByNo(orderNo) {
   detailVisible.value = true
   detailLoading.value = true
   detail.value = null
   try {
-    detail.value = await getOrder(row.orderNo)
+    detail.value = await getOrder(orderNo)
   } catch (e) {
     toastError(e, '订单详情加载失败')
     detailVisible.value = false
@@ -306,7 +542,7 @@ onMounted(load)
 }
 
 .order-card__items {
-  padding: 10px 0 4px;
+  padding: 8px 0 4px;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -332,6 +568,67 @@ onMounted(load)
   justify-content: space-between;
   gap: 10px;
   flex-wrap: wrap;
+}
+
+.suborder-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 0 4px;
+}
+
+.suborder {
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+  padding: 8px 12px;
+  background: #fcfcfd;
+}
+
+.suborder__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.suborder__no {
+  font-size: 12.5px;
+  color: var(--ink-soft);
+}
+
+.addr-line {
+  font-size: 12.5px;
+  color: var(--ink-soft);
+  padding-top: 6px;
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: baseline;
+}
+
+.addr-block {
+  margin-top: 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fafbfc;
+  font-size: 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.addr-block__title {
+  font-weight: 600;
+  font-size: 13px;
+  margin-bottom: 2px;
+}
+
+.detail-sub {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
 }
 
 .timeline {

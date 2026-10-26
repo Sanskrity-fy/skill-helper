@@ -4,7 +4,6 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import lombok.Data;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
@@ -16,9 +15,6 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  */
 /**
  * JWT 配置项，对应 application-dev-secret.yml 中的 jwt.* 。
- *
- * 注意：网关与各业务服务必须使用【同一个 secret】，否则网关签发的 token
- * 在业务侧无法解析。生产环境应通过环境变量注入，不要硬编码在 yml 里。
  */
 @Data
 @ConfigurationProperties(prefix = "jwt")
