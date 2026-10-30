@@ -10,7 +10,7 @@ spring:
         # 显式注册回环地址，与下面 server.address 保持一致，否则网关连不上
         ip: 127.0.0.1
   datasource:
-    url: jdbc:mysql://localhost:3306/pay_db?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowMultiQueries=true
+    url: jdbc:mysql://localhost:3306/pay_db?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
     username: ${db.username}
     password: ${db.password}
   data:
@@ -46,10 +46,18 @@ alipay:
   # 新沙箱网关；老沙箱是 https://openapi.alipaydev.com/gateway.do
   gateway-url: https://openapi-sandbox.dl.alipaydev.com/gateway.do
   sign-type: RSA2
-  # 异步通知必须公网可达（本地开发只能内网穿透）；收不到时走「主动查询」兜底
-  notify-url: http://127.0.0.1:8080/pay/alipay/notify
-  # 支付完成后浏览器会跳回这里（前端页面）
-  return-url: http://127.0.0.1:5273/pay-result
+  # 异步通知必须【公网可达】，否则支付宝永远回调不进来（只能靠主动查询兜底）。
+  # 内网穿透后有两种填法（二选一，都不用改代码）：
+  #   1) 启动 skill-pay 前设环境变量：
+  #        SKILL_NOTIFY_URL=https://你的隧道域名:端口/pay/alipay/notify
+  #        SKILL_RETURN_URL=https://你的隧道域名:端口/pay-result
+  #   2) 或者直接把下面两行的默认值改成隧道公网地址
+  # 注意：这里刻意用 SKILL_* 这种「新名字」而不是 ${alipay.notify-url:...}，
+  #       因为下方键名本身就是 alipay.notify-url，同键自引用会触发
+  #       "Circular placeholder reference" 直接起不来。
+  notify-url: ${SKILL_NOTIFY_URL:http://127.0.0.1:8080/pay/alipay/notify}
+  # 支付完成后浏览器跳回的页面（前端地址，本地 vite 是 5273）
+  return-url: ${SKILL_RETURN_URL:http://127.0.0.1:5273/pay-result}
   subject-prefix: 技能订单
 
 # 只监听回环地址：本端口不对外暴露，只能被同机网关(8080)访问

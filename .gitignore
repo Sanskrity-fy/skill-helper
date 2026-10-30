@@ -39,8 +39,20 @@ build/
 
 # 私密配置，不上传git
 application-dev-secret.yml
+# 模板必须入库（新人照着它建真实文件），防止以后规则被改成 application-dev-secret* 之类通配时误伤
+!application-dev-secret.yml.example
 deepseek-sessions.json
 deepseek-sessions.json.bak
 
 # 数据库迁移前的备份（含真实订单/地址数据，不进仓库）
 sql/backup_*.sql
+
+### 前端 (Vite/Vue) ###
+# 依赖目录：几万个文件，进库会把仓库撑爆，且和别人的环境无关
+node_modules/
+# 构建产物
+front-end/dist/
+# 环境变量文件可能含高德 key 等凭据，只提交 .env.example 这类模板
+.env
+.env.*
+!.env.example

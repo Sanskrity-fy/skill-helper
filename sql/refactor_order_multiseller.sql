@@ -223,6 +223,20 @@ CALL sh_add_column('order_db', 't_order', 'seller_distance_m',
 CALL sh_convert_status('order_db', 't_order', 'order_status', 'order_status', 'WAIT_PAY');
 CALL sh_add_index('order_db', 't_order', 'idx_status', '`order_status`');
 
+-- 【必须】把遗留的 seller_user_id 放宽为可空。
+--
+-- 第 7 步为了"能回滚到旧版本"刻意保留了这一列，但它在建表时是 NOT NULL 且无默认值。
+-- 新版代码的 insert 已经不写这一列，于是会直接撞
+--   Field 'seller_user_id' doesn't have a default value
+-- 而这条错误会被全局异常处理器兜底成 5001「操作失败」，从接口返回值完全看不出原因
+-- （实测踩过：下单接口只回 5001，堆栈只在控制台里）。
+--
+-- 放宽成 NULL 之后：旧代码（显式写 seller_user_id）照样能跑，新代码不写也不报错。
+-- 等第 7 步真正 DROP 掉这一列，这个约束问题自然消失。
+ALTER TABLE `order_db`.`t_order`
+    MODIFY COLUMN `seller_user_id` bigint NULL
+    COMMENT '已废弃：卖家下沉到 t_order_item.seller_user_id，保留仅为回滚兼容';
+
 
 -- =====================================================================
 -- 5) order_db.t_order_log：流水的前后状态同样改成枚举名

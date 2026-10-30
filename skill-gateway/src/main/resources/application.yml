@@ -8,6 +8,29 @@ spring:
         username: ${nacos.username}
         password: ${nacos.password}
     gateway:
+      # ==== 跨域白名单（前端经内网穿透域名访问网关时必须配，否则浏览器直接拦）====
+      # allowCredentials=true 时 allowedOrigins 不能写 "*"，必须逐个列具体的源。
+      # 隧道建好后，把 SakuraFrp 分配的真实地址追加进来，例如：
+      #   - "https://cn-hk-bgp-4.natfrp.cloud:52000"
+      globalcors:
+        # 未命中任何路由的请求（典型是 CORS 预检 OPTIONS）也要拿到 CORS 响应头
+        add-to-simple-url-handler-mapping: true
+        cors-configurations:
+          '[/**]':
+            allowedOrigins:
+              - "http://localhost:5273"
+              - "http://127.0.0.1:5273"
+            allowedMethods:
+              - GET
+              - POST
+              - PUT
+              - DELETE
+              - OPTIONS
+            allowedHeaders:
+              - Authorization
+              - Content-Type
+              - Accept
+            maxAge: 3600
       routes:
         # 转发用户服务
         # /permission/** 也在 skill-user 里（TPermissionController，角色授权页取权限字典用），
@@ -45,10 +68,12 @@ spring:
 # 必须与 skill-user 的 jwt.secret 完全一致，否则网关无法校验业务服务签发的 token。
 # 各服务共用一套密钥，属于单体拆微服务初期的常见简化；
 # 后续如需独立轮换，可改为网关持公钥、服务持私钥的非对称签名（RS256）。
+# 只从敏感文件（classpath 上的 application-dev-secret.yml）取 secret。
+# expire-minutes / issuer 不是密钥，已由 JwtProperties 给 Java 默认值（120 / skill-helper）；
+# 需要覆盖时直接写死数字，不要再写 ${jwt.expire-minutes} 这种占位符——
+# 那两个键已从敏感文件移除，占位符解析不到会导致启动直接失败。
 jwt:
   secret: ${jwt.secret}
-  expire-minutes: ${jwt.expire-minutes}
-  issuer: ${jwt.issuer}
 
 # 免登录白名单，Ant 风格，逗号分隔。
 # /user/roles/options 是注册页的角色下拉（查库，只返回客户/卖家），
@@ -59,4 +84,9 @@ auth:
   whitelist: /user/login,/user/register,/user/roles/options,/pay/alipay/notify
 
 server:
+  # 只监听回环地址：公网流量经 SakuraFrp/frpc 进来（frpc 与网关同机，连 127.0.0.1:8080），
+  # 局域网内其它机器无需、也不应该直连网关端口。
+  address: 127.0.0.1
   port: 8080 #网关统一入口
+  # 前面有 frp 反向代理：信任 X-Forwarded-*，否则网关侧拿不到真实 scheme / 客户端 IP
+  forward-headers-strategy: FRAMEWORK

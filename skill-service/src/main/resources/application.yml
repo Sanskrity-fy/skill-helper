@@ -16,7 +16,7 @@ spring:
   # mysql
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
-    url: jdbc:mysql://localhost:3306/skill_db?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowMultiQueries=true
+    url: jdbc:mysql://localhost:3306/skill_db?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
     username: ${db.username}
     password: ${db.password}
   # redis
@@ -52,7 +52,7 @@ mybatis-plus:
   type-aliases-package: com.skillhelper.service.entity
   configuration:
     map-underscore-to-camel-case: true
-    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+    # 不要开 log-impl: stdout（会把 SQL 绑定参数里的用户数据打进日志）；调试时临时开
 
 # 服务间调用配置
 skillhelper:

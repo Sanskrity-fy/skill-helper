@@ -15,7 +15,7 @@ spring:
   # mysql
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
-    url: jdbc:mysql://localhost:3306/user_db?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowMultiQueries=true
+    url: jdbc:mysql://localhost:3306/user_db?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
     username: ${db.username}
     password: ${db.password}
   # redis
@@ -47,13 +47,13 @@ mybatis-plus:
   type-aliases-package: com.skillhelper.user.entity
   configuration:
     map-underscore-to-camel-case: true
-    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+    # 注意：不要开 log-impl: stdout。它会把每条 SQL 的绑定参数打到日志里，
+    # 包括手机号、真实姓名、BCrypt 密码哈希——等于给自己造了一份 PII 日志库。
+    # 需要调试 SQL 时临时打开，调完立刻关掉。
 
-# JWT 配置
+# JWT 配置（secret 来自敏感文件；expire-minutes / issuer 用 JwtProperties 的 Java 默认值）
 jwt:
   secret: ${jwt.secret}
-  expire-minutes: ${jwt.expire-minutes}
-  issuer: ${jwt.issuer}
 
 # 服务端口
 server:

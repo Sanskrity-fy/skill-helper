@@ -2,9 +2,9 @@ package com.skillhelper.common.auth;
 
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.validation.annotation.Validated;
 
 /**
  * @author FY
@@ -15,8 +15,13 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  */
 /**
  * JWT 配置项，对应 application-dev-secret.yml 中的 jwt.* 。
+ *
+ * 注意 @Validated：Spring Boot 只有在类上标注了 @Validated 时才会执行
+ * @ConfigurationProperties 的 JSR-303 校验，缺了它下面的 @NotBlank / @Min 全部不生效
+ * （secret 为空会一路走到 JwtUtil 才报「长度不足」，报错信息很难定位）。
  */
 @Data
+@Validated
 @ConfigurationProperties(prefix = "jwt")
 public class JwtProperties {
 
@@ -28,13 +33,15 @@ public class JwtProperties {
     @NotBlank(message = "jwt.secret 未配置：请确认 application-dev-secret.yml 存在")
     private String secret;
 
-    /** token 有效期（分钟） */
-    @NotNull(message = "jwt.expireMinutes 不能为空")
+    /**
+     * token 有效期（分钟）。
+     * 不是密钥，给 Java 默认值即可：这样 5 个业务服务即便没在 yml 里写这一项也能启动，
+     * 不必把非敏感配置塞进 gitignore 的敏感文件里。
+     */
     @Min(value = 1, message = "token有效期必须大于0分钟")
-    private long expireMinutes;
+    private long expireMinutes = 120;
 
-    /** 签发者，可选 */
-    @NotBlank(message = "jwt.issuer 不能为空")
-    private String issuer;
+    /** 签发者（非敏感，同样给默认值） */
+    private String issuer = "skill-helper";
 }
 

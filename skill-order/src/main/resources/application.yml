@@ -10,7 +10,7 @@ spring:
         # 显式注册回环地址，与下面 server.address 保持一致，否则网关连不上
         ip: 127.0.0.1
   datasource:
-    url: jdbc:mysql://localhost:3306/order_db?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowMultiQueries=true
+    url: jdbc:mysql://localhost:3306/order_db?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
     username: ${db.username}
     password: ${db.password}
   data:
