@@ -58,6 +58,9 @@ mybatis-plus:
 skillhelper:
   # user 服务地址：留空走 Nacos 服务发现；本地不想起 Nacos 时可填 http://127.0.0.1:8081
   user-service-url:
+  # order 服务地址：评价资格校验（「这单能不能评」）必须问订单一侧，本服务不直连 order_db。
+  # 同样留空走 Nacos；本地单独调试时填 http://127.0.0.1:8083
+  order-service-url:
 
 # 服务端口
 # address: 127.0.0.1 —— 只监听回环地址，本端口【不对外暴露】，

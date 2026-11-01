@@ -48,11 +48,31 @@ public class TUser {
     /**手机号*/
     private String phone;
 
+    /**
+     * 邮箱（optimize_v2 新增）。
+     *
+     * 需求①「支持手机号或邮箱注册」。uk_phone / uk_email 都允许 NULL 多行 ——
+     * MySQL 的唯一索引对 NULL 不生效，所以「只填手机号」和「只填邮箱」的用户
+     * 可以天然共存，不需要额外的分支处理。
+     */
+    private String email;
+
     /**头像*/
     private String avatar;
 
     /**真实姓名*/
     private String realName;
+
+    /**
+     * 昵称（optimize_v2 新增）。
+     *
+     * 评价列表、咨询会话、服务商主页都只需要「昵称 + 头像」，
+     * 不应该为此把 realName 暴露出去 —— 那是实名信息，只该给后台看。
+     */
+    private String nickname;
+
+    /**最后登录时间*/
+    private LocalDateTime lastLoginTime;
 
     /**账户状态(0禁用 1正常)*/
     private Integer status;

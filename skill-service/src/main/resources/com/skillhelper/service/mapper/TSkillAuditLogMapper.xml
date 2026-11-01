@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.skillhelper.service.mapper.TSkillAuditLogMapper">
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO t_skill_audit_log (skill_id, action, before_status, after_status,
+                                       reason, operator_id, operator_name, create_time)
+        VALUES (#{skillId}, #{action}, #{beforeStatus}, #{afterStatus},
+                #{reason}, #{operatorId}, #{operatorName}, NOW())
+    </insert>
+
+    <!-- 时间正序：前端直接渲成时间轴，不用自己排序 -->
+    <select id="selectBySkillId" resultType="com.skillhelper.service.entity.TSkillAuditLog">
+        SELECT id, skill_id, action, before_status, after_status,
+               reason, operator_id, operator_name, create_time
+        FROM t_skill_audit_log
+        WHERE skill_id = #{skillId}
+        ORDER BY create_time ASC, id ASC
+    </select>
+
+    <sql id="auditLogWhere">
+        1 = 1
+        <if test="action != null and action != ''">AND action = #{action}</if>
+        <if test="operatorId != null">AND operator_id = #{operatorId}</if>
+    </sql>
+
+    <select id="selectPage" resultType="com.skillhelper.service.entity.TSkillAuditLog">
+        SELECT id, skill_id, action, before_status, after_status,
+               reason, operator_id, operator_name, create_time
+        FROM t_skill_audit_log
+        WHERE <include refid="auditLogWhere"/>
+        ORDER BY create_time DESC, id DESC
+        LIMIT #{offset}, #{pageSize}
+    </select>
+
+    <select id="selectTotal" resultType="java.lang.Long">
+        SELECT COUNT(*) FROM t_skill_audit_log
+        WHERE <include refid="auditLogWhere"/>
+    </select>
+</mapper>

@@ -19,6 +19,9 @@
         >
           <span class="nav__icon">{{ item.icon }}</span>
           <span>{{ item.title }}</span>
+          <span v-if="badgeOf(item.key)" class="nav__badge">
+            {{ badgeOf(item.key) > 99 ? '99+' : badgeOf(item.key) }}
+          </span>
         </RouterLink>
       </nav>
 
@@ -59,16 +62,75 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../store/auth'
 import { PERM, roleCodeLabel } from '../utils/constants'
 import { resolveAddressEntries, resolveAddressMode } from '../utils/addressEntry'
 import { avatarLetter } from '../utils/format'
+import { getMessageUnreadCount } from '../api/message'
+import { getConsultUnreadTotal } from '../api/consult'
+import { subscribeLive } from '../utils/live'
 
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
+
+/**
+ * 未读数。
+ *
+ * 两个数字分开存，但都渲染在导航上：
+ *   - messageUnread：站内消息（由 skill-user 落库），走 /user/message/unread/count；
+ *   - consultUnread：咨询消息（由 skill-service 落库），走 /service/consult/unread/total。
+ * 故意不合并成一个数：两者跳转目标不同（消息跳订单/技能，咨询跳会话），
+ * 合并了就没法在点击时决定跳哪。
+ *
+ * 实时性靠两条腿：
+ *   1. SSE（utils/live.js）—— 连上后 consultUnread 会被立刻推送更新；
+ *   2. 定时轮询 —— 无论 SSE 通不通都开着，保证"最坏情况也能在 20 秒内看到红点"。
+ * 只有第 2 条时也能用，这正是这套设计敢让 SSE 随时挂掉的原因。
+ */
+const messageUnread = ref(0)
+const consultUnread = ref(0)
+let pollTimer = null
+let unsubscribeLive = null
+
+async function refreshUnread() {
+  if (!auth.isLogin) return
+  const [msg, consult] = await Promise.all([
+    getMessageUnreadCount().catch(() => null),
+    getConsultUnreadTotal().catch(() => null)
+  ])
+  if (msg !== null) messageUnread.value = Number(msg) || 0
+  if (consult !== null) consultUnread.value = Number(consult) || 0
+}
+
+/** 导航红点：目前只有咨询和消息两个入口需要角标 */
+function badgeOf(key) {
+  if (key === 'consult') return consultUnread.value
+  if (key === 'messages') return messageUnread.value
+  return 0
+}
+
+onMounted(() => {
+  refreshUnread()
+  unsubscribeLive = subscribeLive({
+    // SSE 推来的未读总数就是「咨询未读」，直接用，省一次请求
+    onUnread: (total) => {
+      consultUnread.value = Number(total) || 0
+    },
+    onMessage: () => {
+      // 收到新消息时顺便刷新一次两个红点（对方也可能同时发来站内消息）
+      refreshUnread()
+    }
+  })
+  pollTimer = setInterval(refreshUnread, 20000)
+})
+
+onBeforeUnmount(() => {
+  if (unsubscribeLive) unsubscribeLive()
+  if (pollTimer) clearInterval(pollTimer)
+})
 
 /**
  * 菜单是「按角色算出来的」，不是写死的数组：
@@ -99,13 +161,24 @@ const navItems = computed(() => {
       roles: ['customer', 'admin'],
       to: { path: '/market' }
     },
+    { key: 'favorites', title: '我的收藏', icon: '♥', to: { path: '/favorites' } },
     { key: 'orders', title: '我的订单', icon: '🧾', to: { path: '/orders' } },
+    { key: 'comments', title: '评价', icon: '⭐', to: { path: '/comments' } },
+    { key: 'consult', title: '站内咨询', icon: '💬', to: { path: '/consult' } },
+    { key: 'messages', title: '消息中心', icon: '🔔', to: { path: '/messages' } },
     {
       key: 'skill-audit',
       title: '技能审核',
       icon: '🔍',
       permission: PERM.SKILL_AUDIT,
       to: { path: '/skill-audit' }
+    },
+    {
+      key: 'comment-manage',
+      title: '评价管理',
+      icon: '🚩',
+      permission: PERM.COMMENT_MANAGE,
+      to: { path: '/comment-manage' }
     },
     {
       key: 'categories',
@@ -176,3 +249,20 @@ function logout() {
   router.replace('/login')
 }
 </script>
+
+<style scoped>
+/* 导航角标：只让红点占位，不改变菜单项高度 */
+.nav__badge {
+  margin-left: auto;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 600;
+  display: grid;
+  place-items: center;
+}
+</style>

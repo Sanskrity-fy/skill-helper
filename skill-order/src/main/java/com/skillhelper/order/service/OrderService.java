@@ -68,4 +68,26 @@ public interface OrderService {
      * 幂等：重复投递只会在第一次真正改状态。
      */
     void onPayResult(PayResultMessage message);
+
+    /**
+     * 评价资格校验（内部接口，skill-service 调用）。
+     *
+     * 【为什么这个判断必须在订单服务做】
+     * 评价表在 skill_db，但「能不能评」需要的信息全在 order_db：
+     *   - 这个订单的买家是不是当前用户；
+     *   - 这个卖家的子单是不是已经 FINISHED（买家确认收货）。
+     * skill-service 若自己拼这些条件，就得直连 order_db（跨库禁止），
+     * 或者相信前端传的「我已完成」标记（可伪造）。
+     *
+     * 返回值同时充当**权威快照**：skillId / subOrderNo / orderNo 由这里带出，
+     * skill-service 落库时不再采信请求体里的同名字段 ——
+     * 否则买家可以把评价挂到没买过的技能或别的服务商头上刷分。
+     *
+     * @param orderNo      订单号
+     * @param buyerUserId  发起评价的人（当前登录用户）
+     * @param sellerUserId 想评价的服务商
+     */
+    com.skillhelper.common.comment.EvaluateCheckVo evaluateCheck(String orderNo,
+                                                                 Long buyerUserId,
+                                                                 Long sellerUserId);
 }

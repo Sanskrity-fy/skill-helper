@@ -23,6 +23,10 @@ import java.math.BigDecimal;
  * - userId 只能取自登录身份（UserContext），允许前端传等于让人越权发布到别人名下；
  * - status 由服务端固定为 0(待审核)，审核是管理端 skill:audit 的事，
  *   卖家自己不能一发布就上架。
+ *
+ * 【optimize_v2】新增交付三要素：交付内容 / 交付标准 / 交付周期。
+ * 原来这些内容只能塞进 skillDesc，结果列表页没法展示「3 天交付」、
+ * 也没法按周期筛选。拆成独立列之后，详情页和列表页各取所需。
  */
 @Data
 public class TSkillInfoAddDto {
@@ -38,6 +42,17 @@ public class TSkillInfoAddDto {
 
     /*技能详情描述*/
     private String skillDesc;
+
+    /*交付内容（可多条，用换行分隔，前端按行渲染成清单）*/
+    @Size(max = 1000, message = "交付内容不能超过1000个字符")
+    private String deliverContent;
+
+    /*交付标准*/
+    @Size(max = 500, message = "交付标准不能超过500个字符")
+    private String deliverStandard;
+
+    /*交付周期(天)：必须为正数，0 或负数没有业务含义*/
+    private Integer deliverCycle;
 
     /*单价*/
     @NotNull(message = "单价不能为空")

@@ -7,6 +7,7 @@ import com.skillhelper.service.dto.TSkillInfoAuditDto;
 import com.skillhelper.service.dto.TSkillInfoUpdateDto;
 import com.skillhelper.service.service.TSkillInfoService;
 import com.skillhelper.service.vo.PageVo;
+import com.skillhelper.service.vo.TSkillAuditLogVo;
 import com.skillhelper.service.vo.TSkillInfoVo;
 import jakarta.annotation.Resource;
 import jakarta.validation.Valid;
@@ -20,6 +21,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
+
+import java.util.List;
 
 /**
  * @author FY
@@ -153,5 +156,24 @@ public class TSkillInfoController {
             @RequestParam(value = "status", required = false) Integer status,
             @RequestParam(value = "keyword", required = false) String keyword) {
         return Result.success(skillInfoService.getAuditPage(pageNum, pageSize, categoryId, status, keyword));
+    }
+
+    /**
+     * 某个技能的审核流水（需求：实现审核过程可追溯）。
+     *
+     * Postman: GET /service/skill/audit/trail/12
+     * 返回时间正序的流水列表，前端直接渲成时间轴：
+     *   提交审核 → 审核驳回（理由：封面含二维码）→ 重新提交审核 → 审核通过
+     *
+     * 只看 t_skill_info.status 是看不到中间那次的 ——
+     * 它只保留「现在怎样」，一旦后来通过了，中间那次驳回就彻底消失。
+     *
+     * 路径写成 /audit/trail/{skillId} 而不是 /{id}/audit 是为了留在 /audit 前缀下，
+     * 与上面的审核列表在权限和管理端语义上保持一致。
+     */
+    @GetMapping("/audit/trail/{skillId}")
+    @RequiresPermission("skill:audit")
+    public Result<List<TSkillAuditLogVo>> getAuditTrail(@PathVariable("skillId") Long skillId) {
+        return Result.success(skillInfoService.getAuditTrail(skillId));
     }
 }

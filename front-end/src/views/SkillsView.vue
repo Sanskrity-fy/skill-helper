@@ -62,12 +62,18 @@
               <td>
                 <div class="cell-strong">{{ row.skillTitle }}</div>
                 <div class="cell-mute" style="font-size: 12px">ID {{ row.id }} · 用户 {{ row.userId }}</div>
+                <div v-if="row.deliverCycle" class="cell-mute" style="font-size: 12px">
+                  交付周期 {{ row.deliverCycle }} 天
+                </div>
+                <div v-if="row.status === 3 && row.rejectReason" class="reject-reason">
+                  驳回理由：{{ row.rejectReason }}
+                </div>
               </td>
               <td class="cell-mute">{{ categoryName(row.categoryId) }}</td>
               <td>{{ formatPrice(row.price) }}</td>
               <td>
                 <span class="tag" :class="`tag--${skillStatusMeta(row.status).tone}`">
-                  {{ skillStatusMeta(row.status).label }}
+                  {{ row.statusDesc || skillStatusMeta(row.status).label }}
                 </span>
               </td>
               <td class="cell-mute">{{ formatDateTime(row.updateTime) }}</td>
@@ -87,6 +93,13 @@
                   @click="changeShelf(row, 0)"
                 >
                   重新提交审核
+                </button>
+                <button
+                  v-else-if="row.status === 3"
+                  class="btn--link"
+                  @click="changeShelf(row, 0)"
+                >
+                  改完重提审核
                 </button>
                 <span v-else class="cell-mute" title="待审核的技能不能自行改状态">待审核…</span>
                 <span class="cell-mute"> | </span>
@@ -142,7 +155,47 @@
 
         <div class="field">
           <label class="field__label">技能描述</label>
-          <textarea v-model="form.skillDesc" class="textarea" placeholder="服务内容、交付形式、周期等"></textarea>
+          <textarea v-model="form.skillDesc" class="textarea" placeholder="服务内容、适用场景、交付形式等"></textarea>
+        </div>
+
+        <!--
+          交付三要素：需求要求发布时明确「交付内容 / 交付标准 / 交付周期」。
+          原来这些只能塞进技能描述里，结果列表页没法展示「3 天交付」、也没法按周期筛选，
+          所以后端把它们拆成了独立字段（optimize_v2 的 deliver_content 等三列）。
+        -->
+        <div class="field">
+          <label class="field__label">交付内容</label>
+          <textarea
+            v-model="form.deliverContent"
+            class="textarea"
+            maxlength="1000"
+            placeholder="每行一条，例如：&#10;完整源码&#10;部署文档&#10;1 次线上答疑"
+            style="min-height: 84px"
+          ></textarea>
+          <span class="field__hint">按行拆分成清单展示给买家，最多 1000 字</span>
+        </div>
+
+        <div class="field">
+          <label class="field__label">交付标准</label>
+          <input
+            v-model.trim="form.deliverStandard"
+            class="input"
+            maxlength="500"
+            placeholder="如：代码可运行、可部署到测试环境"
+          />
+        </div>
+
+        <div class="field">
+          <label class="field__label">交付周期（天）</label>
+          <input
+            v-model="form.deliverCycle"
+            class="input"
+            inputmode="numeric"
+            placeholder="如 7；留空表示面议"
+          />
+          <span class="field__hint">
+            必须是 1~365 的整数；买家在技能卡上会直接看到「X 天交付」
+          </span>
         </div>
 
         <div class="field">
@@ -165,9 +218,9 @@
         </div>
 
         <div class="alert alert--info">
-          技能状态只有管理端能置为「上架」：新发布的技能是 0 待审核，
-          你可以在待审核阶段编辑内容，审核通过后可以下架，下架后可以「重新提交审核」。
-          想让技能上架，请等运营在「技能审核」里通过。
+          技能状态只有管理端能置为「上架」。你自己能做的三种迁移：
+          <b>上架 → 下架</b>、<b>已下架 → 重新提交审核</b>、<b>审核驳回 → 改完重提</b>。
+          想要上架，必须等运营在「技能审核」里通过。
         </div>
 
         <div class="row row--end">
@@ -216,6 +269,9 @@ const emptyForm = () => ({
   categoryId: '',
   skillTitle: '',
   skillDesc: '',
+  deliverContent: '',
+  deliverStandard: '',
+  deliverCycle: '',
   price: '',
   coverImg: ''
 })
@@ -285,6 +341,9 @@ function openEdit(row) {
     categoryId: row.categoryId,
     skillTitle: row.skillTitle,
     skillDesc: row.skillDesc ?? '',
+    deliverContent: row.deliverContent ?? '',
+    deliverStandard: row.deliverStandard ?? '',
+    deliverCycle: row.deliverCycle ?? '',
     price: row.price,
     coverImg: row.coverImg ?? ''
   })
@@ -328,6 +387,17 @@ async function save() {
     toast.warn('单价最多两位小数')
     return
   }
+  // 交付周期：允许留空（表示面议），填了就必须是 1~365 的整数。
+  // 后端也会校验一次，这里先挡是为了让用户不用等一次往返就知道问题在哪。
+  let deliverCycle = null
+  if (form.deliverCycle !== '' && form.deliverCycle !== null && form.deliverCycle !== undefined) {
+    const n = Number(form.deliverCycle)
+    if (!Number.isInteger(n) || n < 1 || n > 365) {
+      toast.warn('交付周期必须是 1~365 的整数（留空表示面议）')
+      return
+    }
+    deliverCycle = n
+  }
 
   saving.value = true
   try {
@@ -335,11 +405,14 @@ async function save() {
       categoryId: Number(form.categoryId),
       skillTitle: form.skillTitle,
       skillDesc: form.skillDesc || null,
+      deliverContent: form.deliverContent || null,
+      deliverStandard: form.deliverStandard || null,
+      deliverCycle,
       price: Number(form.price),
       coverImg: form.coverImg || null
     }
     if (editing.value) {
-      // 不带 status：状态迁移由下面的 changeShelf 单独走，
+      // 不带 status：状态迁移由 changeShelf 单独走，
       // 混在编辑里提交容易被后端状态机拒绝（也就说不上"保存失败"还是"状态非法"）
       await updateSkill({ ...payload, id: form.id })
       toast.success('技能已更新')
@@ -358,12 +431,13 @@ async function save() {
 
 /**
  * 卖家可做的状态迁移（与后端 validateSellerStatusTransition 一一对应）：
- *   1 上架 -> 2 下架
- *   2 下架 -> 0 重新提交审核
+ *   1 上架   -> 2 下架
+ *   2 已下架 -> 0 重新提交审核
+ *   3 审核驳回 -> 0 改完重提（后端会同时清空 rejectReason）
  * 「上架」只能由管理端审核产生，这里刻意不提供入口。
  */
 async function changeShelf(row, target) {
-  const labels = { 2: '下架', 0: '重新提交审核' }
+  const labels = { 2: '下架', 0: row.status === 3 ? '改完并重新提交审核' : '重新提交审核' }
   if (!window.confirm(`确认将「${row.skillTitle}」${labels[target] ?? '改状态'}？`)) return
   try {
     await updateSkill({ id: row.id, status: target })
@@ -416,5 +490,17 @@ onMounted(() => {
   object-fit: cover;
   border-radius: 10px;
   border: 1px solid var(--line);
+}
+
+/* 驳回理由要在列表里直接可见：卖家不打开详情也能知道该改什么 */
+.reject-reason {
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--danger);
+  background: var(--danger-soft);
+  border-radius: 6px;
+  padding: 2px 7px;
+  display: inline-block;
+  max-width: 320px;
 }
 </style>

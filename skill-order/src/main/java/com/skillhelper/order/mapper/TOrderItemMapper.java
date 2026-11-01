@@ -43,6 +43,16 @@ public interface TOrderItemMapper {
     /** 按子单号查明细（确认单个子单前要回显它包含哪些技能） */
     List<TOrderItem> selectBySubOrderNo(@Param("subOrderNo") String subOrderNo);
 
+    /**
+     * 某订单里某卖家的全部明细。
+     *
+     * 评价资格校验（/internal/order/{orderNo}/evaluate-check）用它：
+     * 评价粒度是「子单」，而子单的主键是 (order_no, seller_user_id)，
+     * 一个卖家的子单可能包含多个技能明细，所以要一次全取出来判断。
+     */
+    List<TOrderItem> selectByOrderNoAndSeller(@Param("orderNo") String orderNo,
+                                              @Param("sellerUserId") Long sellerUserId);
+
     /** 批量按子单号查明细：卖家侧一页有多个子单时一次查回，避免 N+1 */
     List<TOrderItem> selectBySubOrderNos(@Param("subOrderNos") List<String> subOrderNos);
 

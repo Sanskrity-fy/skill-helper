@@ -59,6 +59,18 @@ public class TOrderItem {
     /*技能id*/
     private Long skillId;
 
+    /**
+     * 类目id快照（optimize_v2 新增）。
+     *
+     * 为什么要快照：类目在 skill_db、订单在 order_db，跨库没法 JOIN；
+     * 而且类目改名/禁用后，靠实时 JOIN 算出来的历史统计会跟着漂移 ——
+     * 「上个月的『设计』类成交额」不该因为今天把类目改名而变成别的数。
+     */
+    private Long categoryId;
+
+    /*类目名快照（同上）*/
+    private String categoryName;
+
     /*技能标题（下单时快照，卖家之后改标题不影响历史订单）*/
     private String skillTitle;
 
@@ -77,9 +89,31 @@ public class TOrderItem {
     /*履约状态：枚举名，见 FulfillStatusEnum*/
     private String fulfillStatus;
 
+    /*卖家接单时间（optimize_v2 新增，用于「超时未接单」提醒）*/
+    private LocalDateTime acceptTime;
+
+    /*卖家交付时间*/
+    private LocalDateTime deliverTime;
+
+    /*买家确认收货时间（评价资格以它所在子单的 FINISHED 状态为准）*/
+    private LocalDateTime confirmTime;
+
+    /*卖家无法承接的原因*/
+    private String rejectReason;
+
     /*逻辑删除(0 未删除 1 已删除)*/
     private Integer isDeleted;
 
     /*创建时间*/
     private LocalDateTime createTime;
+
+    /**
+     * 更新时间（optimize_v2 新增）。
+     *
+     * 这是「监控长期未完成的异常订单」的必要条件：
+     * 判定条件是「还有推进空间 且 很久没动过」，
+     * 没有 update_time 只能拿 create_time 算，会把刚下的单误判成超时。
+     * 由数据库 ON UPDATE CURRENT_TIMESTAMP 自动维护。
+     */
+    private LocalDateTime updateTime;
 }

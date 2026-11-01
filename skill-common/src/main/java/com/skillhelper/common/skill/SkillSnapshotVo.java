@@ -36,6 +36,16 @@ public class SkillSnapshotVo {
 
     private Long categoryId;
 
-    /** 状态：0 待审核 1 上架 2 下架；下单只允许 1 */
+    /**
+     * 类目名称。
+     *
+     * 【optimize_v2 新增】给 t_order_item 做类目快照用。
+     * 下单时把 category_id + category_name 一起写进订单明细，
+     * 「按类目统计成交趋势」就变成 order_db 内的单表 SUM ——
+     * 否则每次统计都要跨库 JOIN skill_db，而且类目改名后历史数据会跟着漂移。
+     */
+    private String categoryName;
+
+    /** 状态：0 待审核 1 上架 2 下架 3 审核驳回；下单只允许 1 */
     private Integer status;
 }

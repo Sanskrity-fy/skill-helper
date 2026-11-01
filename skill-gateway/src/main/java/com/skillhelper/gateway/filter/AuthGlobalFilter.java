@@ -60,6 +60,25 @@ public class AuthGlobalFilter implements GlobalFilter, Ordered {
     @Value("${auth.whitelist:/user/login,/user/register}")
     private List<String> whitelist;
 
+    /**
+     * 允许从 query 参数取 token 的路径，Ant 风格，逗号分隔。
+     *
+     * 【为什么需要这个】
+     * 浏览器的长连接 API 都无法自定义请求头：
+     *   - `new EventSource(url)`（SSE）没有 headers 参数；
+     *   - `new WebSocket(url)` 同样不能带 Authorization。
+     * 这两者只能把 token 放进 URL（?token=xxx）。
+     *
+     * 【为什么必须限定路径，不能全局放开】
+     * URL 会进访问日志、浏览器历史、Referer 头。
+     * 如果所有接口都接受 query token，一次「复制链接分享」就等于泄露了登录态。
+     * 所以只对本配置列出的少数只读长连接端点开启。
+     *
+     * 默认值就是当前唯一需要它的路径；将来加 WebSocket 时在这里追加 /ws/**。
+     */
+    @Value("${auth.query-token-paths:/service/consult/sse}")
+    private List<String> queryTokenPaths;
+
     public AuthGlobalFilter(JwtUtil jwtUtil, ObjectMapper objectMapper) {
         this.jwtUtil = jwtUtil;
         this.objectMapper = objectMapper;
@@ -81,6 +100,14 @@ public class AuthGlobalFilter implements GlobalFilter, Ordered {
 
         String token = JwtUtil.stripBearer(
                 exchange.getRequest().getHeaders().getFirst(AuthConstants.AUTH_HEADER));
+        // 长连接（SSE / WebSocket）无法自定义请求头，允许在指定路径上从 query 取 token。
+        // 这条兜底只对 auth.query-token-paths 里列出的端点生效，不是全局放开。
+        if (token == null && isQueryTokenAllowed(path)) {
+            token = readQueryToken(exchange.getRequest());
+            if (token != null) {
+                log.info("从 query 参数取 token（长连接路径）: {} {}", exchange.getRequest().getMethod(), path);
+            }
+        }
         if (token == null) {
             log.warn("请求未携带 token: {} {}", exchange.getRequest().getMethod(), path);
             return unauthorized(exchange);
@@ -125,6 +152,49 @@ public class AuthGlobalFilter implements GlobalFilter, Ordered {
             return false;
         }
         return whitelist.stream()
+                .filter(pattern -> pattern != null && !pattern.isBlank())
+                .map(String::trim)
+                .anyMatch(pattern -> PATH_MATCHER.match(pattern, path));
+    }
+
+    /**
+     * 从 query 参数读 token。
+     *
+     * 【为什么不能复用 JwtUtil.stripBearer】
+     * stripBearer 的语义是「从 'Bearer xxx' 里剥出 xxx」，
+     * 输入没有 Bearer 前缀时它**返回 null**。
+     * 而浏览器的 EventSource / WebSocket 传的是裸 token：
+     *     /service/consult/sse?token=eyJhbGciOi...
+     * 如果这里也套 stripBearer，裸 token 会被判成 null，
+     * 表现就是「明明 URL 里带了 token，网关还报『请求未携带 token』」。
+     * （这个 bug 在联调时实际踩到过：日志里三种请求全都被判成未携带。）
+     *
+     * 所以 query 场景直接取原值；顺手兼容一下「有人手动写成 Bearer xxx」的情况。
+     */
+    private String readQueryToken(ServerHttpRequest request) {
+        String raw = request.getQueryParams().getFirst("token");
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String t = raw.trim();
+        // 手动粘贴时可能带上前缀，宽容处理，但绝不因为"没有前缀"就丢掉
+        if (t.regionMatches(true, 0, AuthConstants.BEARER_PREFIX, 0, AuthConstants.BEARER_PREFIX.length())) {
+            t = t.substring(AuthConstants.BEARER_PREFIX.length()).trim();
+        }
+        return t.isEmpty() ? null : t;
+    }
+
+    /**
+     * 该路径是否允许从 query 取 token。
+     *
+     * 用 AntPathMatcher 而不是 equals：将来加 WebSocket 时可能写成 /ws/**，
+     * 那样一条配置就能覆盖一个子树的端点。
+     */
+    private boolean isQueryTokenAllowed(String path) {
+        if (queryTokenPaths == null || queryTokenPaths.isEmpty()) {
+            return false;
+        }
+        return queryTokenPaths.stream()
                 .filter(pattern -> pattern != null && !pattern.isBlank())
                 .map(String::trim)
                 .anyMatch(pattern -> PATH_MATCHER.match(pattern, path));

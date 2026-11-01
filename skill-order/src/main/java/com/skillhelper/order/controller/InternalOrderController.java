@@ -1,5 +1,6 @@
 package com.skillhelper.order.controller;
 
+import com.skillhelper.common.comment.EvaluateCheckVo;
 import com.skillhelper.common.mq.PayResultMessage;
 import com.skillhelper.common.order.OrderPayInfoVo;
 import com.skillhelper.common.result.Result;
@@ -10,6 +11,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -20,11 +22,13 @@ import org.springframework.web.bind.annotation.RestController;
  * @fileName InternalOrderController.java
  */
 /**
- * 内部接口：给 skill-pay 用。
+ * 内部接口：给 skill-pay（支付）与 skill-service（评价资格）用。
  *
- * 安全边界与其它 /internal 一致：网关没有这个前缀的路由，服务只监听 127.0.0.1。
+ * 安全边界与其它 /internal 一致：网关没有这个前缀的路由
+ * （只转发 /user /order /pay /service /role /permission /rag），
+ * 服务又只监听 127.0.0.1，外部进不来。
  * 不加权限注解（调用方是服务、请求里没有用户身份），
- * 但「订单是不是这个买家的」的校验在 pay 服务里做（它拿得到登录身份）。
+ * 但「订单是不是这个买家的」的校验在各调用方/本服务内部做。
  */
 @RestController
 @RequestMapping("/internal/order")
@@ -58,5 +62,26 @@ public class InternalOrderController {
     public Result<Void> onPayResult(@RequestBody PayResultMessage message) {
         orderService.onPayResult(message);
         return Result.success();
+    }
+
+    /**
+     * 评价资格校验（skill-service 在提交评价前调用）。
+     *
+     * Postman: GET /internal/order/SO2026.../evaluate-check?buyerUserId=1&sellerUserId=2
+     *
+     * 返回 EvaluateCheckVo：
+     *   - allowed=false 时 reason 直接给用户看（"服务尚未完成确认，请先确认收货后再评价"）；
+     *   - allowed=true  时同时带出 skillId / subOrderNo / orderNo 等**权威快照**，
+     *     skill-service 用它们落库，不采信前端请求体里的同名字段。
+     *
+     * 为什么用 GET：这是一个纯查询（不写库），语义上就该是幂等的 GET。
+     * 不要因为"内部接口无所谓"就写成 POST —— 内部接口的语义一致性
+     * 决定了以后能不能安全加缓存和重试。
+     */
+    @GetMapping("/{orderNo}/evaluate-check")
+    public Result<EvaluateCheckVo> evaluateCheck(@PathVariable("orderNo") String orderNo,
+                                                 @RequestParam("buyerUserId") Long buyerUserId,
+                                                 @RequestParam("sellerUserId") Long sellerUserId) {
+        return Result.success(orderService.evaluateCheck(orderNo, buyerUserId, sellerUserId));
     }
 }

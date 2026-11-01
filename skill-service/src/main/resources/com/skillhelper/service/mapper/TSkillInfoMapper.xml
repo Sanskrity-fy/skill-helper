@@ -8,21 +8,38 @@
 
     <insert id="insert" useGeneratedKeys="true" keyProperty="id">
         INSERT INTO t_skill_info (user_id, category_id, skill_title, skill_desc, price, cover_img,
+                                  deliver_content, deliver_standard, deliver_cycle,
+                                  sales_count, rating_avg, rating_count, favorite_count, comment_count,
                                   status, is_deleted, create_time, update_time)
         VALUES (#{userId}, #{categoryId}, #{skillTitle}, #{skillDesc}, #{price}, #{coverImg},
+                #{deliverContent}, #{deliverStandard}, #{deliverCycle},
+                0, 0.00, 0, 0, 0,
                 #{status}, #{isDeleted}, #{createTime}, #{updateTime})
     </insert>
 
-    <!-- 部分更新：只覆盖非 null 字段；WHERE 带 user_id 防止改到别人的技能 -->
+    <!--
+      部分更新：只覆盖非 null 字段；WHERE 带 user_id 防止改到别人的技能。
+
+      【注意 status 那一段的联动】卖家把状态改回 0（待审核）有两种来路：
+      已下架后重新提交、审核驳回后改完重提。两种情况下都必须清空 reject_reason，
+      否则会出现「待审核却还挂着上次驳回理由」的自相矛盾数据。
+      用 OGNL 的 status == 0 判断（Integer 与 int 字面量比较是安全的）。
+    -->
     <update id="update">
         UPDATE t_skill_info
         <set>
             <if test="categoryId != null">category_id = #{categoryId},</if>
             <if test="skillTitle != null">skill_title = #{skillTitle},</if>
             <if test="skillDesc != null">skill_desc = #{skillDesc},</if>
+            <if test="deliverContent != null">deliver_content = #{deliverContent},</if>
+            <if test="deliverStandard != null">deliver_standard = #{deliverStandard},</if>
+            <if test="deliverCycle != null">deliver_cycle = #{deliverCycle},</if>
             <if test="price != null">price = #{price},</if>
             <if test="coverImg != null">cover_img = #{coverImg},</if>
-            <if test="status != null">status = #{status},</if>
+            <if test="status != null">
+                status = #{status},
+                <if test="status == 0">reject_reason = NULL,</if>
+            </if>
             update_time = #{updateTime}
         </set>
         WHERE id = #{id} AND user_id = #{userId} AND is_deleted = 0
@@ -30,7 +47,10 @@
 
     <select id="selectById" resultType="com.skillhelper.service.entity.TSkillInfo">
         SELECT id, user_id, category_id, skill_title, skill_desc, price, cover_img,
-               status, is_deleted, create_time, update_time
+               deliver_content, deliver_standard, deliver_cycle,
+               sales_count, rating_avg, rating_count, favorite_count, comment_count,
+               status, reject_reason, audit_time, audit_user_id,
+               is_deleted, create_time, update_time
         FROM t_skill_info
         WHERE id = #{id} AND is_deleted = 0
     </select>
@@ -46,9 +66,32 @@
     </update>
 
     <!-- 管理端审核：只改状态。刻意不带 user_id（审核就是要审别人的），
-         但仍然限定 is_deleted = 0，避免给已删除的技能改状态 -->
+         但仍然限定 is_deleted = 0，避免给已删除的技能改状态。
+         注意：这个旧方法不带理由与审核人，新代码请用 updateAudit -->
     <update id="updateStatusById">
         UPDATE t_skill_info SET status = #{status}, update_time = NOW()
+        WHERE id = #{id} AND is_deleted = 0
+    </update>
+
+    <!--
+      审核落库：状态 + 驳回理由 + 审核时间 + 审核人一次写完。
+
+      reject_reason 用 <choose> 处理：
+        - 驳回(3) / 强制下架(2)：写入理由；
+        - 通过(1)：置 NULL，清掉上一次的驳回理由。
+      不用 <if test="rejectReason != null"> 是因为「通过时传 null 清空」和
+      「驳回时忘传理由」两种情况长得很像，靠 choose 显式表达意图更不容易出错。
+    -->
+    <update id="updateAudit">
+        UPDATE t_skill_info
+        SET status = #{status},
+            <choose>
+                <when test="status == 1">reject_reason = NULL,</when>
+                <otherwise>reject_reason = #{rejectReason},</otherwise>
+            </choose>
+            audit_time = NOW(),
+            audit_user_id = #{auditUserId},
+            update_time = NOW()
         WHERE id = #{id} AND is_deleted = 0
     </update>
 
@@ -65,7 +108,10 @@
 
     <select id="selectSkillPage" resultType="com.skillhelper.service.vo.TSkillInfoVo">
         SELECT id, user_id, category_id, skill_title, skill_desc, price, cover_img,
-               status, is_deleted, create_time, update_time
+               deliver_content, deliver_standard, deliver_cycle,
+               sales_count, rating_avg, rating_count, favorite_count, comment_count,
+               status, reject_reason, audit_time, audit_user_id,
+               is_deleted, create_time, update_time
         FROM t_skill_info
         WHERE <include refid="skillPageWhere"/>
         ORDER BY create_time DESC, id DESC
@@ -90,7 +136,10 @@
     <!-- 先提交的先审：按 create_time 升序，避免老技能一直排在后面饿死 -->
     <select id="selectAuditPage" resultType="com.skillhelper.service.vo.TSkillInfoVo">
         SELECT id, user_id, category_id, skill_title, skill_desc, price, cover_img,
-               status, is_deleted, create_time, update_time
+               deliver_content, deliver_standard, deliver_cycle,
+               sales_count, rating_avg, rating_count, favorite_count, comment_count,
+               status, reject_reason, audit_time, audit_user_id,
+               is_deleted, create_time, update_time
         FROM t_skill_info
         WHERE <include refid="skillAuditWhere"/>
         ORDER BY create_time ASC, id ASC
@@ -105,22 +154,42 @@
     <!-- ============ 技能市场（客户视角） ============ -->
 
     <!--
-      抽片段复用：市场列表与计数必须用完全一致的条件，
-      否则会出现「列表有数据、总数却是 0」的翻页错乱。
-      注意 status = 1 是写死的 —— 市场只能看到上架技能，不开放给调用方传 status。
+      【optimize_v2 修的一个真 Bug】原来只过滤了 s.status = 1，没有校验类目状态，
+      于是「禁用一个类目」之后，该类目下的技能照样挂在市场上 ——
+      与需求「禁用类目…已有技能保留但停止展示」完全相反。
+
+      现在改成 JOIN 类目并强制 c.status = 1 且 c.is_deleted = 0：
+        - 技能行本身保留在库里（需求要的就是「保留但不展示」）；
+        - 禁用类目下的技能自然从市场消失，类目名也能顺带取到。
+      这里可以放心用 JOIN 而不是 LEFT JOIN —— 「类目不可用则技能不展示」
+      正是目标行为，不存在「整片消失」的意外。
+
+      关键词同时匹配标题与服务描述（原实现只搜标题，与需求不符）。
+      注意前置通配符 LIKE 用不上索引，这是 LIKE '%x%' 的固有代价；
+      数据量上来后按 sql/optimize_v2.sql 的 Part 4 上 ngram 全文索引即可，
+      届时把这一段换成 MATCH ... AGAINST，外层过滤与排序完全不用动。
     -->
     <sql id="marketWhere">
         s.is_deleted = 0
         AND s.status = 1
+        AND c.status = 1
+        AND c.is_deleted = 0
         <if test="categoryId != null">AND s.category_id = #{categoryId}</if>
         <if test="keyword != null and keyword != ''">
-            AND s.skill_title LIKE CONCAT('%', #{keyword}, '%')
+            AND (s.skill_title LIKE CONCAT('%', #{keyword}, '%')
+                 OR s.skill_desc LIKE CONCAT('%', #{keyword}, '%'))
         </if>
     </sql>
 
     <!--
-      类目名用 LEFT JOIN 带出：不能 INNER JOIN，否则类目被删/禁用的技能会整片消失。
-      排序用 choose 生成，绝不用 ${sort} 直接拼 SQL（注入风险）。
+      排序一律用 choose 生成，绝不用 ${sort} 直接拼 SQL（注入风险）。
+      四种排序各自对应一个复合索引，保证「过滤 + 排序 + 分页」一次走完：
+        priceAsc/priceDesc -> idx_market_cat (status, category_id, price)
+        salesDesc          -> idx_market_sales (status, sales_count)
+        ratingDesc         -> idx_market_rate (status, rating_avg)
+        默认               -> idx_market_time (status, create_time)
+      所有排序都追加 id 作为第二排序键：销量/评分相同的行必须有确定的先后，
+      否则 LIMIT 分页会出现「同一行在两页都出现」的抖动。
     -->
     <select id="selectMarketPage" resultType="com.skillhelper.service.vo.TSkillMarketVo">
         SELECT s.id,
@@ -128,17 +197,24 @@
                s.skill_desc,
                s.price,
                s.cover_img,
+               s.deliver_cycle,
+               s.sales_count,
+               s.rating_avg,
+               s.rating_count,
                s.category_id,
                c.category_name,
                s.user_id AS seller_user_id,
                s.update_time
         FROM t_skill_info s
-        LEFT JOIN t_skill_category c ON c.id = s.category_id AND c.is_deleted = 0
+                 JOIN t_skill_category c
+                      ON c.id = s.category_id AND c.status = 1 AND c.is_deleted = 0
         WHERE <include refid="marketWhere"/>
         ORDER BY
         <choose>
             <when test="sort == 'priceAsc'">s.price ASC, s.id ASC</when>
             <when test="sort == 'priceDesc'">s.price DESC, s.id DESC</when>
+            <when test="sort == 'salesDesc'">s.sales_count DESC, s.id DESC</when>
+            <when test="sort == 'ratingDesc'">s.rating_avg DESC, s.rating_count DESC, s.id DESC</when>
             <otherwise>s.create_time DESC, s.id DESC</otherwise>
         </choose>
         LIMIT #{offset}, #{pageSize}
@@ -147,6 +223,120 @@
     <select id="selectMarketTotal" resultType="java.lang.Long">
         SELECT COUNT(*)
         FROM t_skill_info s
+                 JOIN t_skill_category c
+                      ON c.id = s.category_id AND c.status = 1 AND c.is_deleted = 0
         WHERE <include refid="marketWhere"/>
     </select>
+
+    <!-- ============ 客户详情 ============ -->
+
+    <!--
+      详情页同样带 status = 1 + 类目可用条件。
+      只在列表过滤是不够的 —— 详情页直接敲 URL 也能访问，
+      否则已下架 / 禁用类目的技能仍然能通过 id 打开，等于绕过下架。
+    -->
+    <select id="selectDetailById" resultType="com.skillhelper.service.vo.TSkillDetailVo">
+        SELECT s.id,
+               s.skill_title,
+               s.skill_desc,
+               s.deliver_content,
+               s.deliver_standard,
+               s.deliver_cycle,
+               s.price,
+               s.cover_img,
+               s.category_id,
+               c.category_name,
+               s.status,
+               s.sales_count,
+               s.rating_avg,
+               s.rating_count,
+               s.favorite_count,
+               s.user_id AS seller_user_id,
+               s.create_time
+        FROM t_skill_info s
+                 JOIN t_skill_category c
+                      ON c.id = s.category_id AND c.status = 1 AND c.is_deleted = 0
+        WHERE s.id = #{id}
+          AND s.is_deleted = 0
+          AND s.status = 1
+    </select>
+
+    <select id="countOnSaleBySeller" resultType="java.lang.Long">
+        SELECT COUNT(*)
+        FROM t_skill_info s
+                 JOIN t_skill_category c
+                      ON c.id = s.category_id AND c.status = 1 AND c.is_deleted = 0
+        WHERE s.user_id = #{userId} AND s.is_deleted = 0 AND s.status = 1
+    </select>
+
+    <!-- 服务商主页：口径与市场完全一致，避免「主页 5 个技能、市场只搜到 3 个」 -->
+    <select id="selectOnSalePageBySeller" resultType="com.skillhelper.service.vo.TSkillMarketVo">
+        SELECT s.id,
+               s.skill_title,
+               s.skill_desc,
+               s.price,
+               s.cover_img,
+               s.deliver_cycle,
+               s.sales_count,
+               s.rating_avg,
+               s.rating_count,
+               s.category_id,
+               c.category_name,
+               s.user_id AS seller_user_id,
+               s.update_time
+        FROM t_skill_info s
+                 JOIN t_skill_category c
+                      ON c.id = s.category_id AND c.status = 1 AND c.is_deleted = 0
+        WHERE s.user_id = #{userId} AND s.is_deleted = 0 AND s.status = 1
+        ORDER BY s.create_time DESC, s.id DESC
+        LIMIT #{offset}, #{pageSize}
+    </select>
+
+    <select id="countOnSalePageBySeller" resultType="java.lang.Long">
+        SELECT COUNT(*)
+        FROM t_skill_info s
+                 JOIN t_skill_category c
+                      ON c.id = s.category_id AND c.status = 1 AND c.is_deleted = 0
+        WHERE s.user_id = #{userId} AND s.is_deleted = 0 AND s.status = 1
+    </select>
+
+    <!-- ============ 冗余计数 ============ -->
+
+    <!--
+      GREATEST(..., 0) 兜住负数：并发下万一多减了一次，最差也只是归零，
+      不会出现 favorite_count = -1 这种一眼就知道坏了的脏数据。
+    -->
+    <update id="incrFavoriteCount">
+        UPDATE t_skill_info
+        SET favorite_count = GREATEST(favorite_count + #{delta}, 0)
+        WHERE id = #{id} AND is_deleted = 0
+    </update>
+
+    <update id="incrSalesCount">
+        UPDATE t_skill_info
+        SET sales_count = GREATEST(sales_count + #{delta}, 0)
+        WHERE id = #{id} AND is_deleted = 0
+    </update>
+
+    <!--
+      评分重算。三条子查询都过滤 status = 1 AND is_deleted = 0：
+      被屏蔽的评价不能再给技能贡献分数，否则「屏蔽了还影响评分」会前后矛盾。
+
+      用重算而不是增量公式，是因为增量在并发下必然漂移
+      （两个事务同时读旧 rating_count，后写的覆盖先写的）。
+      重算天然幂等，重复执行结果一致，也方便定时任务做全量校准。
+    -->
+    <update id="recomputeRating">
+        UPDATE t_skill_info s
+        SET s.rating_count  = (SELECT COUNT(*)
+                               FROM t_skill_comment c
+                               WHERE c.skill_id = s.id AND c.status = 1 AND c.is_deleted = 0),
+            s.comment_count = (SELECT COUNT(*)
+                               FROM t_skill_comment c
+                               WHERE c.skill_id = s.id AND c.status = 1 AND c.is_deleted = 0),
+            s.rating_avg    = IFNULL((SELECT ROUND(AVG(c.score), 2)
+                                      FROM t_skill_comment c
+                                      WHERE c.skill_id = s.id AND c.status = 1 AND c.is_deleted = 0), 0.00)
+        WHERE s.id = #{id}
+    </update>
 </mapper>

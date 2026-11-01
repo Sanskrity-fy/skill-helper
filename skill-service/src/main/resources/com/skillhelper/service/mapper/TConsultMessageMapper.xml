@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.skillhelper.service.mapper.TConsultMessageMapper">
+
+    <!--
+      消息落库。
+      create_time 用 NOW() 而不是应用层传：多实例部署时各机器时钟有偏差，
+      时间顺序会乱，而消息的顺序在该业务里是硬要求。
+    -->
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO t_consult_message (session_id, from_user_id, to_user_id, content_type,
+                                       content, skill_id, is_read, risk_flag, client_msg_id,
+                                       is_deleted, create_time)
+        VALUES (#{sessionId}, #{fromUserId}, #{toUserId}, #{contentType},
+                #{content}, #{skillId}, 0, #{riskFlag}, #{clientMsgId},
+                0, NOW())
+    </insert>
+
+    <select id="selectById" resultType="com.skillhelper.service.entity.TConsultMessage">
+        SELECT id, session_id, from_user_id, to_user_id, content_type, content, skill_id,
+               is_read, read_time, risk_flag, client_msg_id, is_deleted, create_time
+        FROM t_consult_message
+        WHERE id = #{id} AND is_deleted = 0
+    </select>
+
+    <select id="selectByClientMsgId" resultType="com.skillhelper.service.entity.TConsultMessage">
+        SELECT id, session_id, from_user_id, to_user_id, content_type, content, skill_id,
+               is_read, read_time, risk_flag, client_msg_id, is_deleted, create_time
+        FROM t_consult_message
+        WHERE session_id = #{sessionId} AND client_msg_id = #{clientMsgId}
+        LIMIT 1
+    </select>
+
+    <!--
+      往上翻历史。
+      ORDER BY id DESC + LIMIT 命中 idx_session_cursor (session_id, id)，
+      取最近 N 条后由 Service 反转成时间正序交给前端。
+      不写成 ORDER BY id ASC 再取尾部，是因为那样 MySQL 必须先扫完整个会话。
+    -->
+    <select id="selectPageBefore" resultType="com.skillhelper.service.entity.TConsultMessage">
+        SELECT id, session_id, from_user_id, to_user_id, content_type, content, skill_id,
+               is_read, read_time, risk_flag, client_msg_id, is_deleted, create_time
+        FROM t_consult_message
+        WHERE session_id = #{sessionId}
+          AND is_deleted = 0
+        <if test="beforeId != null">AND id &lt; #{beforeId}</if>
+        ORDER BY id DESC
+        LIMIT #{pageSize}
+    </select>
+
+    <!--
+      拉增量：断线重连 / 首次进入会话后补齐。
+      afterId = 0 时等价于「从头拉最新一页」，所以首次进入也走这个分支即可。
+      ORDER BY id ASC 让前端可以直接 append，不需要自己排序。
+    -->
+    <select id="selectAfter" resultType="com.skillhelper.service.entity.TConsultMessage">
+        SELECT id, session_id, from_user_id, to_user_id, content_type, content, skill_id,
+               is_read, read_time, risk_flag, client_msg_id, is_deleted, create_time
+        FROM t_consult_message
+        WHERE session_id = #{sessionId}
+          AND is_deleted = 0
+          AND id &gt; #{afterId}
+        ORDER BY id ASC
+        LIMIT #{pageSize}
+    </select>
+
+    <!--
+      已读回执。
+
+      条件里的 to_user_id 是关键：只把我收到的消息标成已读。
+      如果漏了它，会把「我发给对方」的消息也标成已读，
+      对方那侧的已读状态就是假的 —— 这类 bug 在联调时极难发现，
+      因为两边看起来都"正常"。
+    -->
+    <update id="markRead">
+        UPDATE t_consult_message
+        SET is_read   = 1,
+            read_time = NOW()
+        WHERE session_id = #{sessionId}
+          AND to_user_id = #{toUserId}
+          AND is_read = 0
+    </update>
+
+    <!--
+      未读数对账（非主链路）。
+      走 idx_to_unread (to_user_id, is_read)，只在每日定时任务里跑。
+    -->
+    <select id="countUnread" resultType="java.lang.Long">
+        SELECT COUNT(*)
+        FROM t_consult_message
+        WHERE to_user_id = #{toUserId}
+          AND is_read = 0
+          AND is_deleted = 0
+    </select>
+</mapper>

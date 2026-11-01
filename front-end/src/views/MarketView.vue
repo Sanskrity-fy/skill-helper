@@ -5,8 +5,8 @@
         <div>
           <h2 class="card__title">技能市场</h2>
           <p class="card__desc">
-            对应 GET /service/skill/market/page：只展示<b>已上架</b>的技能，
-            每张卡带类目、价格、卖家手机号与默认地址
+            对应 GET /service/skill/market/page：只展示<b>已上架</b>且<b>类目启用</b>的技能，
+            每张卡带类目、价格、交付周期、销量、评分，以及卖家昵称与<b>已脱敏</b>的手机号
           </p>
         </div>
         <div class="row">
@@ -27,11 +27,13 @@
           <option value="">默认排序（最新）</option>
           <option value="priceAsc">价格从低到高</option>
           <option value="priceDesc">价格从高到低</option>
+          <option value="salesDesc">销量优先</option>
+          <option value="ratingDesc">评分优先</option>
         </select>
         <input
           v-model.trim="query.keyword"
           class="input input--inline"
-          placeholder="按技能标题搜索"
+          placeholder="搜索标题或服务描述"
           style="min-width: 220px"
           @keyup.enter="search"
         />
@@ -56,15 +58,29 @@
 
             <div class="row" style="gap: 6px; margin: 6px 0">
               <span class="tag tag--info">{{ row.categoryName || '未分类' }}</span>
-              <span class="tag">技能 ID {{ row.id }}</span>
+              <span v-if="row.deliverCycle" class="tag tag--ok">{{ row.deliverCycle }} 天交付</span>
+              <span class="tag tag--muted">已售 {{ row.salesCount ?? 0 }}</span>
+            </div>
+
+            <!-- 评分是排序依据之一，卡片上必须能看到，否则用户没法判断排序有没有生效 -->
+            <div class="row" style="gap: 6px">
+              <StarRating :model-value="row.ratingAvg" read-only show-value />
+              <span class="cell-mute" style="font-size: 12px">
+                {{ row.ratingCount ? `（${row.ratingCount} 条评价）` : '暂无评价' }}
+              </span>
             </div>
 
             <p class="skill-card__desc">{{ row.skillDesc || '暂无技能描述' }}</p>
 
             <dl class="skill-card__meta">
-              <dt>卖家手机</dt>
-              <dd>{{ row.sellerPhone || '卖家未填写' }}</dd>
-              <dt>发货地址</dt>
+              <dt>卖家</dt>
+              <dd>{{ row.sellerNickname || `用户${row.sellerUserId}` }}</dd>
+              <dt>联系</dt>
+              <dd>
+                {{ row.sellerPhone || '卖家未填写' }}
+                <span class="tag tag--muted" style="font-size: 10.5px; margin-left: 4px">已脱敏</span>
+              </dd>
+              <dt>服务地址</dt>
               <dd>{{ row.sellerAddress || '卖家未设置默认地址' }}</dd>
             </dl>
           </div>
@@ -73,7 +89,10 @@
             <span class="cell-mute" style="font-size: 12px">
               更新于 {{ formatDateTime(row.updateTime) }}
             </span>
-            <button class="btn btn--sm" @click="openBuy(row)">购买</button>
+            <div class="row" style="gap: 6px">
+              <RouterLink :to="`/skill/${row.id}`" class="btn btn--ghost btn--sm">详情</RouterLink>
+              <button class="btn btn--sm" @click="openBuy(row)">购买</button>
+            </div>
           </footer>
         </article>
       </div>
@@ -193,6 +212,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import AppModal from '../components/AppModal.vue'
 import PaginationBar from '../components/PaginationBar.vue'
+import StarRating from '../components/StarRating.vue'
 import { listEnabledCategories } from '../api/category'
 import { pageMarketSkills } from '../api/skill'
 import { createOrder } from '../api/order'

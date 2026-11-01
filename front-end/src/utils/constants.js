@@ -6,18 +6,81 @@ export const ACCOUNT_STATUS_LABEL = {
   1: '正常'
 }
 
-/** 技能状态：0 待审核 / 1 上架 / 2 下架 */
+/**
+ * 技能状态：0 待审核 / 1 审核通过(上架) / 2 已下架 / 3 审核驳回
+ *
+ * 3 = 审核驳回是 optimize_v2 新增的（对齐后端 SkillStatusEnum）。
+ * 驳回态与下架态的区别：
+ *   - 已下架(2)：内容没问题，卖家自己收起来了，可以随时重新提交审核；
+ *   - 驳回(3)：内容不合规，必须改完才能重提。后端会带 rejectReason，
+ *     前端要在列表和详情里明确展示，否则卖家不知道要改什么。
+ */
 export const SKILL_STATUS_MAP = {
   0: { label: '待审核', tone: 'warn', value: 0 },
   1: { label: '已上架', tone: 'ok', value: 1 },
-  2: { label: '已下架', tone: 'muted', value: 2 }
+  2: { label: '已下架', tone: 'muted', value: 2 },
+  3: { label: '审核驳回', tone: 'danger', value: 3 }
 }
 
 export const SKILL_STATUS_OPTIONS = [
   { value: 0, label: '待审核' },
   { value: 1, label: '上架' },
-  { value: 2, label: '下架' }
+  { value: 2, label: '下架' },
+  { value: 3, label: '驳回' }
 ]
+
+/**
+ * 评价状态：0 待审核 / 1 正常展示 / 2 已屏蔽（对齐后端 CommentStatusEnum）。
+ *
+ * 屏蔽不是删除：后端只改 status、不碰 is_deleted，原文完整保留。
+ * 所以要区分「用户看不到」和「记录消失了」—— 我的评价页会把被屏蔽的评价
+ * 连同屏蔽理由一起显示，用户才知道自己的评价为什么不见了。
+ */
+export const COMMENT_STATUS_MAP = {
+  0: { label: '待审核', tone: 'warn' },
+  1: { label: '正常', tone: 'ok' },
+  2: { label: '已屏蔽', tone: 'danger' }
+}
+
+export function commentStatusMeta(status) {
+  return COMMENT_STATUS_MAP[status] ?? { label: `未知(${status})`, tone: 'muted' }
+}
+
+/**
+ * 技能审核流水的动作码（对齐后端 t_skill_audit_log.action）。
+ * 文案与后端 TSkillInfoServiceImpl.actionDescOf 保持一致；
+ * 后端已经返回 actionDesc，这里只作为缺字段时的兜底。
+ */
+export const AUDIT_ACTION_LABEL = {
+  SUBMIT: '提交审核',
+  RESUBMIT: '重新提交审核',
+  APPROVE: '审核通过',
+  REJECT: '审核驳回',
+  OFFLINE: '下架'
+}
+
+/** 咨询会话里我自己的角色 */
+export const CONSULT_ROLE_LABEL = {
+  BUYER: '我是需求方',
+  SELLER: '我是服务商'
+}
+
+/** 站内消息类型 → 图标（文案以后端返回的 typeDesc 为准，这里只管图标） */
+export const MESSAGE_TYPE_ICON = {
+  ORDER_NEW: '🧾',
+  ORDER_STATUS: '🧾',
+  ORDER_TIMEOUT: '⏰',
+  SKILL_AUDIT: '🔍',
+  SKILL_STATUS: '🧰',
+  CONSULT: '💬',
+  COMMENT: '⭐',
+  SYSTEM: '📢'
+}
+
+export function messageTypeIcon(msgType) {
+  return MESSAGE_TYPE_ICON[msgType] ?? '🔔'
+}
+
 
 /** 类目状态：0 禁用 / 1 启用 */
 export const CATEGORY_STATUS_MAP = {
@@ -69,7 +132,15 @@ export const PERM = {
   ROLE_MANAGE: 'role:manage',
   CATEGORY_MANAGE: 'skill:category:manage',
   SKILL_PUBLISH: 'skill:publish',
-  SKILL_AUDIT: 'skill:audit'
+  SKILL_AUDIT: 'skill:audit',
+  /**
+   * 评价管理（屏蔽/恢复评价）。
+   *
+   * 刻意不复用 skill:audit：审核技能内容和管理用户评价是两件事，
+   * 复用会让「只想给某人审技能」变成「顺手也能处置别人的评价」，权限过大。
+   * 这个权限码由 sql/seed_v2_permissions.sql 写入并授予 admin。
+   */
+  COMMENT_MANAGE: 'comment:manage'
 }
 
 export function roleCodeLabel(code) {

@@ -8,15 +8,50 @@ spring:
         username: ${nacos.username}
         password: ${nacos.password}
     gateway:
+      # ==== SSE 长连接相关：这里【刻意不配置】response-timeout ====
+      #
+      # 踩过的坑（务必保留这段说明）：
+      # 为了让 /service/consult/sse 这条「永不结束」的 SSE 响应不被网关掐断，
+      # 曾在这里写过 `httpclient.response-timeout: -1`（想表达"不超时"）。
+      # 结果不是「不超时」，而是**所有经网关的请求立即返回 HTTP 5xx 空响应** ——
+      # Reactor Netty 把这个负值当成已经过期的超时，于是每个请求都被判成读超时。
+      # 现象极具迷惑性：直接访问业务服务一切正常，走网关连 /user/login 都登不上，
+      # 前端因为拿不到 Result 信封而报「接口返回格式不是 Result 信封（HTTP 403/504）」。
+      #
+      # 正确做法就是**不设这个键**：默认没有 responseTimeout，
+      # SSE 长连接天然可以一直开着；中间的网关/frp 空闲超时由服务端
+      # ConsultPusher 每 20 秒发一次 `:keepalive` 心跳来规避（见该类注释）。
+      #
+      # 如果将来确实需要一个超时上界，请填正数并带单位（如 10m），
+      # 绝不能填 0 或负数。
+      #
       # ==== 跨域白名单（前端经内网穿透域名访问网关时必须配，否则浏览器直接拦）====
-      # allowCredentials=true 时 allowedOrigins 不能写 "*"，必须逐个列具体的源。
-      # 隧道建好后，把 SakuraFrp 分配的真实地址追加进来，例如：
-      #   - "https://cn-hk-bgp-4.natfrp.cloud:52000"
+      #
+      # 【踩过的坑，务必保留】
+      # 这里原来写死了 allowedOrigins: http://localhost:5273 / http://127.0.0.1:5273。
+      # 而 vite.config.js 里是 strictPort: false —— 5273 被占用时 dev server 会自动换到
+      # 5274/5275，浏览器发出的 Origin 就变成 http://localhost:5274。
+      # 于是 Spring 的 CORS 处理器直接回 **403「Invalid CORS request」**（纯文本，不是 Result 信封），
+      # 前端表现为「接口返回格式不是 Result 信封（HTTP 403）」，登录/注册全部不可用。
+      #
+      # 迷惑点有两个，都让人很难往 CORS 上想：
+      #   1. 浏览器只对非简单请求（POST/PUT/DELETE）带 Origin，GET 不带 ——
+      #      所以会出现「页面能刷、列表能看，就是登录不了」；
+      #   2. 直接用 curl/Postman 测也不会带 Origin，服务端看起来完全正常。
+      #
+      # 所以开发环境改用 allowedOriginPatterns，放行本机任意端口；
+      # 生产/穿透域名仍然要逐个精确列在 allowedOrigins 里（不要写 "*"）。
       globalcors:
         # 未命中任何路由的请求（典型是 CORS 预检 OPTIONS）也要拿到 CORS 响应头
         add-to-simple-url-handler-mapping: true
         cors-configurations:
           '[/**]':
+            # 本机任意端口的 dev server 都放行（5273 被占时 Vite 会顺延端口）
+            allowedOriginPatterns:
+              - "http://localhost:[*]"
+              - "http://127.0.0.1:[*]"
+            # 精确的 Origin 白名单仍然保留：内网穿透域名建好后加在这里，
+            # 例如 - "https://cn-hk-bgp-4.natfrp.cloud:52000"
             allowedOrigins:
               - "http://localhost:5273"
               - "http://127.0.0.1:5273"
@@ -24,6 +59,7 @@ spring:
               - GET
               - POST
               - PUT
+              - PATCH
               - DELETE
               - OPTIONS
             allowedHeaders:
@@ -82,6 +118,22 @@ jwt:
 # 它的安全性靠验签 + app_id 校验，而不是登录态。
 auth:
   whitelist: /user/login,/user/register,/user/roles/options,/pay/alipay/notify
+
+  # 允许从 query 参数（?token=xxx）取 token 的路径，Ant 风格，逗号分隔。
+  #
+  # 【为什么必须存在这一项】
+  # 浏览器的两个长连接 API 都无法自定义请求头：
+  #   - new EventSource(url)  —— SSE，没有 headers 参数
+  #   - new WebSocket(url)    —— 握手同样不能带 Authorization
+  # 所以它们只能把 token 放进 URL。不加这条兜底，/service/consult/sse 会直接被
+  # AuthGlobalFilter 判成「未携带 token」返回 401。
+  #
+  # 【为什么必须限定路径，不能全局放开】
+  # URL 会进访问日志、浏览器历史、Referer 头。若所有接口都接受 query token，
+  # 用户「复制链接分享」就等于把登录态一起分享出去了。
+  # 所以只对下面这些**只读的长连接端点**开启。
+  # 将来加 WebSocket 时在这里追加 /ws/** 即可。
+  query-token-paths: /service/consult/sse
 
 server:
   # 只监听回环地址：公网流量经 SakuraFrp/frpc 进来（frpc 与网关同机，连 127.0.0.1:8080），

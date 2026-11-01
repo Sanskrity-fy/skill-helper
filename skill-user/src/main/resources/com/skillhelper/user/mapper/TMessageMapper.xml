@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.skillhelper.user.mapper.TMessageMapper">
+
+    <!--
+      投递消息。
+      create_time 用 NOW() 而不是应用层传：
+      多个服务都往这张表写，各机器时钟有偏差，按应用时间排序会乱序。
+    -->
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO t_message (user_id, msg_type, title, content, biz_type, biz_id,
+                               is_read, is_deleted, create_time)
+        VALUES (#{userId}, #{msgType}, #{title}, #{content}, #{bizType}, #{bizId},
+                0, 0, NOW())
+    </insert>
+
+    <sql id="messageWhere">
+        user_id = #{userId}
+        AND is_deleted = 0
+        <if test="msgType != null and msgType != ''">AND msg_type = #{msgType}</if>
+        <!--
+          onlyUnread 用 is_read = 0 精确匹配（而不是 is_read != 1）：
+          前者能直接用 idx_user_unread (user_id, is_read, create_time) 定位 + 有序输出，
+          后者是范围条件，索引只能吃掉前两列，排序还是要 filesort。
+        -->
+        <if test="onlyUnread">AND is_read = 0</if>
+    </sql>
+
+    <select id="selectPage" resultType="com.skillhelper.user.vo.TMessageVo">
+        SELECT id, msg_type, title, content, biz_type, biz_id,
+               is_read, read_time, create_time
+        FROM t_message
+        WHERE <include refid="messageWhere"/>
+        ORDER BY create_time DESC, id DESC
+        LIMIT #{offset}, #{pageSize}
+    </select>
+
+    <!-- 计数必须与 selectPage 用完全一致的条件，否则会出现「有数据但总数 0」的翻页错乱 -->
+    <select id="selectTotal" resultType="java.lang.Long">
+        SELECT COUNT(*) FROM t_message
+        WHERE <include refid="messageWhere"/>
+    </select>
+
+    <!--
+      未读总数：只扫这个用户的未读行。
+      走 idx_user_unread (user_id, is_read, create_time)，
+      覆盖索引，不需要回表 —— 红点每次切页面都要刷，这个查询必须很轻。
+    -->
+    <select id="countUnread" resultType="java.lang.Long">
+        SELECT COUNT(*)
+        FROM t_message
+        WHERE user_id = #{userId} AND is_read = 0 AND is_deleted = 0
+    </select>
+
+    <select id="selectById" resultType="com.skillhelper.user.entity.TMessage">
+        SELECT id, user_id, msg_type, title, content, biz_type, biz_id,
+               is_read, read_time, is_deleted, create_time
+        FROM t_message
+        WHERE id = #{id} AND is_deleted = 0
+    </select>
+
+    <!--
+      标记已读。
+      条件带 user_id：不能让别人把我的消息标成已读（越权只会影响 0 行）。
+      条件带 is_read = 0：重复标记影响 0 行，天然幂等，不会反复刷 read_time。
+    -->
+    <update id="markRead">
+        UPDATE t_message
+        SET is_read = 1, read_time = NOW()
+        WHERE id = #{id} AND user_id = #{userId} AND is_read = 0 AND is_deleted = 0
+    </update>
+
+    <!-- 全部已读：只动我自己的未读，别的用户一行都不碰 -->
+    <update id="markAllRead">
+        UPDATE t_message
+        SET is_read = 1, read_time = NOW()
+        WHERE user_id = #{userId} AND is_read = 0 AND is_deleted = 0
+    </update>
+
+    <update id="logicDelete">
+        UPDATE t_message
+        SET is_deleted = 1
+        WHERE id = #{id} AND user_id = #{userId} AND is_deleted = 0
+    </update>
+</mapper>

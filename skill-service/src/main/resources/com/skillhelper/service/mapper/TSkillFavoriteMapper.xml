@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.skillhelper.service.mapper.TSkillFavoriteMapper">
+
+    <!--
+      INSERT IGNORE 是这个模块的核心技巧：靠唯一索引 uk_user_skill 实现幂等。
+      重复点击收藏不会报错、也不会产生第二行，影响行数会如实告诉调用方
+      「这次到底有没有真的新增」，从而避免计数被刷爆。
+
+      时间直接由数据库 DEFAULT CURRENT_TIMESTAMP 生成，
+      不用应用层 LocalDateTime.now()：多实例部署时各机器时钟有偏差，
+      收藏列表的时间顺序会乱。
+    -->
+    <insert id="insertIgnore">
+        INSERT IGNORE INTO t_skill_favorite (user_id, skill_id, create_time)
+        VALUES (#{userId}, #{skillId}, NOW())
+    </insert>
+
+    <delete id="delete">
+        DELETE FROM t_skill_favorite
+        WHERE user_id = #{userId} AND skill_id = #{skillId}
+    </delete>
+
+    <select id="countByUserAndSkill" resultType="java.lang.Integer">
+        SELECT COUNT(*)
+        FROM t_skill_favorite
+        WHERE user_id = #{userId} AND skill_id = #{skillId}
+    </select>
+
+    <select id="selectFavoritedIds" resultType="java.lang.Long">
+        SELECT skill_id
+        FROM t_skill_favorite
+        WHERE user_id = #{userId}
+          AND skill_id IN
+        <foreach collection="skillIds" item="sid" open="(" separator="," close=")">
+            #{sid}
+        </foreach>
+    </select>
+
+    <!--
+      LEFT JOIN 而不是 INNER JOIN：失效的收藏也要出现在列表里，只是标记为 invalid。
+      s.id 为 NULL 说明技能被物理删了（本系统是逻辑删，理论上不会出现，
+      但 LEFT JOIN 天然兼容这种情况，不用额外写分支）。
+    -->
+    <select id="selectMyPage" resultType="com.skillhelper.service.vo.TSkillFavoriteVo">
+        SELECT f.skill_id,
+               f.create_time AS favorite_time,
+               s.skill_title,
+               s.cover_img,
+               s.price,
+               s.status      AS skill_status,
+               s.user_id     AS seller_user_id
+        FROM t_skill_favorite f
+                 LEFT JOIN t_skill_info s
+                           ON s.id = f.skill_id AND s.is_deleted = 0
+        WHERE f.user_id = #{userId}
+        ORDER BY f.create_time DESC, f.id DESC
+        LIMIT #{offset}, #{pageSize}
+    </select>
+
+    <!-- 计数同样 LEFT JOIN：否则"失效收藏"不计入 total，列表条数与总数对不上 -->
+    <select id="selectMyTotal" resultType="java.lang.Long">
+        SELECT COUNT(*)
+        FROM t_skill_favorite f
+                 LEFT JOIN t_skill_info s
+                           ON s.id = f.skill_id AND s.is_deleted = 0
+        WHERE f.user_id = #{userId}
+    </select>
+
+    <select id="countBySkillId" resultType="java.lang.Long">
+        SELECT COUNT(*) FROM t_skill_favorite WHERE skill_id = #{skillId}
+    </select>
+</mapper>

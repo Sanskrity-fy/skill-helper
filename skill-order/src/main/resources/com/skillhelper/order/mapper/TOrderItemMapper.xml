@@ -5,20 +5,25 @@
     <!--
       新增列：seller_user_id / sub_order_no / subtotal / discount_amount / fulfill_status
       （见 sql/refactor_order_multiseller.sql 第 3 段）
+      optimize_v2 再加两类：类目快照（category_id/category_name）与时间戳（update_time 由 DB 维护）
     -->
     <insert id="insert" useGeneratedKeys="true" keyProperty="id">
         INSERT INTO t_order_item (order_id, order_no, seller_user_id, sub_order_no,
-                                  skill_id, skill_title, skill_price, num, subtotal, discount_amount,
+                                  skill_id, category_id, category_name,
+                                  skill_title, skill_price, num, subtotal, discount_amount,
                                   fulfill_status, is_deleted, create_time)
         VALUES (#{orderId}, #{orderNo}, #{sellerUserId}, #{subOrderNo},
-                #{skillId}, #{skillTitle}, #{skillPrice}, #{num}, #{subtotal}, #{discountAmount},
+                #{skillId}, #{categoryId}, #{categoryName},
+                #{skillTitle}, #{skillPrice}, #{num}, #{subtotal}, #{discountAmount},
                 #{fulfillStatus}, #{isDeleted}, #{createTime})
     </insert>
 
     <sql id="itemColumns">
         id, order_id, order_no, seller_user_id, sub_order_no,
-        skill_id, skill_title, skill_price, num, subtotal, discount_amount,
-        fulfill_status, is_deleted, create_time
+        skill_id, category_id, category_name,
+        skill_title, skill_price, num, subtotal, discount_amount,
+        fulfill_status, accept_time, deliver_time, confirm_time, reject_reason,
+        is_deleted, create_time, update_time
     </sql>
 
     <select id="selectByOrderId" resultType="com.skillhelper.order.entity.TOrderItem">
@@ -95,10 +100,35 @@
         </if>
     </select>
 
-    <!-- 条件更新：影响 0 行 = 状态已变（重复点击「确认完成」天然幂等） -->
+    <!--
+      某一订单里某个卖家的全部明细。
+      评价资格校验用它：一个子单可能包含多个技能，
+      但「能不能评价」是按 (订单, 卖家) 判定的，所以要一次取出这个卖家的所有明细。
+      走 idx_order_no + 过滤 seller_user_id。
+    -->
+    <select id="selectByOrderNoAndSeller" resultType="com.skillhelper.order.entity.TOrderItem">
+        SELECT <include refid="itemColumns"/>
+        FROM t_order_item
+        WHERE order_no = #{orderNo}
+          AND seller_user_id = #{sellerUserId}
+          AND is_deleted = 0
+        ORDER BY id ASC
+    </select>
+
+    <!--
+      条件更新：影响 0 行 = 状态已变（重复点击「确认完成」天然幂等）
+
+      optimize_v2：推进到 FINISHED 时同时写 confirm_time。
+      这个时间戳是「买家确认收货时间」的权威记录，
+      评价侧的「服务完成并确认收货后才能评价」最终就是依据 fulfill_status=FINISHED。
+      update_time 由 DB 的 ON UPDATE CURRENT_TIMESTAMP 自动维护，不用在这里写。
+    -->
     <update id="updateFulfillStatusBySubOrderNo">
         UPDATE t_order_item
         SET fulfill_status = #{toStatus}
+        <if test="toStatus == 'FINISHED'">, confirm_time = NOW()</if>
+        <if test="toStatus == 'ACCEPTED'">, accept_time = NOW()</if>
+        <if test="toStatus == 'DELIVERED'">, deliver_time = NOW()</if>
         WHERE sub_order_no = #{subOrderNo}
           AND is_deleted = 0
           AND fulfill_status IN
@@ -110,6 +140,9 @@
     <update id="updateFulfillStatusByOrderNo">
         UPDATE t_order_item
         SET fulfill_status = #{toStatus}
+        <if test="toStatus == 'FINISHED'">, confirm_time = NOW()</if>
+        <if test="toStatus == 'ACCEPTED'">, accept_time = NOW()</if>
+        <if test="toStatus == 'DELIVERED'">, deliver_time = NOW()</if>
         WHERE order_no = #{orderNo}
           AND is_deleted = 0
           AND fulfill_status IN

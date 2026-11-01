@@ -20,10 +20,19 @@ import java.math.BigDecimal;
  *
  * 同样没有 userId：技能归属不可改，想改归属只能删了重发。
  *
- * status：0 待审核 / 1 上架 / 2 下架。卖家只能做
- * 「1 上架 -> 2 下架」「2 下架 -> 0 重新提交审核」这两种迁移，
+ * status：见 SkillStatusEnum（0待审核 1审核通过(上架) 2已下架 3审核驳回）。
+ * 卖家能做的迁移只有两种：
+ * <pre>
+ *   1 上架   -> 2 已下架      （主动下架）
+ *   2 已下架 -> 0 待审核      （重新提交审核）
+ *   3 驳回   -> 0 待审核      （改完内容重提）
+ * </pre>
  * 直接改成 1(上架) 会被 Service 拒绝 —— 上架只能由管理端审核（skill:audit）产生，
  * 否则这个字段就是绕过审核的后门。
+ *
+ * 【optimize_v2】新增交付三要素，与 AddDto 保持一致。
+ * 注意「驳回后修改」这条链路：卖家改完内容再传 status=0 重提，
+ * 服务端会同时清空 reject_reason 并写一条 RESUBMIT 审核流水。
  */
 @Data
 public class TSkillInfoUpdateDto {
@@ -42,6 +51,17 @@ public class TSkillInfoUpdateDto {
     /*技能详情描述*/
     private String skillDesc;
 
+    /*交付内容*/
+    @Size(max = 1000, message = "交付内容不能超过1000个字符")
+    private String deliverContent;
+
+    /*交付标准*/
+    @Size(max = 500, message = "交付标准不能超过500个字符")
+    private String deliverStandard;
+
+    /*交付周期(天)*/
+    private Integer deliverCycle;
+
     /*单价*/
     @DecimalMin(value = "0.01", message = "单价必须大于0")
     private BigDecimal price;
@@ -49,6 +69,6 @@ public class TSkillInfoUpdateDto {
     /*封面图url；换图时服务端会删掉旧图*/
     private String coverImg;
 
-    /*状态(0待审核 1上架 2下架)：受状态机限制，卖家不能直接置为上架*/
+    /*状态：受状态机限制，卖家不能直接置为上架*/
     private Integer status;
 }

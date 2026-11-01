@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.skillhelper.service.mapper.TConsultSessionMapper">
+
+    <!--
+      INSERT IGNORE：靠 uk_session (buyer_user_id, seller_user_id) 去重。
+      「一对用户只有一个会话」这件事由数据库保证，而不是靠应用层判断 ——
+      用户连点「咨询」按钮时，两个并发请求里只有一个能真的插入。
+    -->
+    <insert id="insertIgnore" useGeneratedKeys="true" keyProperty="id">
+        INSERT IGNORE INTO t_consult_session
+            (buyer_user_id, seller_user_id, skill_id, last_msg_id, last_msg_time,
+             buyer_unread, seller_unread, status, create_time, update_time)
+        VALUES (#{buyerUserId}, #{sellerUserId}, #{skillId}, 0, NOW(),
+                0, 0, 1, NOW(), NOW())
+    </insert>
+
+    <select id="selectById" resultType="com.skillhelper.service.entity.TConsultSession">
+        SELECT id, buyer_user_id, seller_user_id, skill_id, last_msg_id, last_msg_preview,
+               last_msg_time, buyer_unread, seller_unread, status, create_time, update_time
+        FROM t_consult_session
+        WHERE id = #{id}
+    </select>
+
+    <select id="selectByBuyerAndSeller" resultType="com.skillhelper.service.entity.TConsultSession">
+        SELECT id, buyer_user_id, seller_user_id, skill_id, last_msg_id, last_msg_preview,
+               last_msg_time, buyer_unread, seller_unread, status, create_time, update_time
+        FROM t_consult_session
+        WHERE buyer_user_id = #{buyerUserId} AND seller_user_id = #{sellerUserId}
+        LIMIT 1
+    </select>
+
+    <!--
+      发消息后刷新会话摘要。
+
+      buyer_unread / seller_unread 的 +1 方向由 toBuyer 决定，两个分支互斥：
+        toBuyer = true  → 消息发给了买家，买家未读 +1
+        toBuyer = false → 消息发给了卖家，卖家未读 +1
+
+      摘要截断放在 SQL 里（LEFT(?, 100)）而不是 Java 里，
+      是因为消息表存的是完整内容，会话表只做列表预览，两处长度口径必须一致。
+    -->
+    <update id="updateLastMsg">
+        UPDATE t_consult_session
+        SET last_msg_id      = #{lastMsgId},
+            last_msg_preview = LEFT(#{preview}, 100),
+            last_msg_time    = NOW(),
+            <if test="toBuyer">buyer_unread = buyer_unread + 1,</if>
+            <if test="!toBuyer">seller_unread = seller_unread + 1,</if>
+            update_time      = NOW()
+        WHERE id = #{sessionId}
+    </update>
+
+    <!--
+      我方已读：只清我这边的未读，对方的不动。
+      clearBuyer = true  → 我是买家，清 buyer_unread
+      clearBuyer = false → 我是卖家，清 seller_unread
+      清零而不是 -1，是因为"打开会话"语义上就是把整个会话看完。
+    -->
+    <update id="clearUnread">
+        UPDATE t_consult_session
+        SET <if test="clearBuyer">buyer_unread = 0</if>
+            <if test="!clearBuyer">seller_unread = 0</if>,
+            update_time = NOW()
+        WHERE id = #{sessionId}
+    </update>
+
+    <!--
+      列表排序用 COALESCE(last_msg_time, create_time)：
+      刚创建还没发消息的会话 last_msg_time 是 NULL，
+      在 DESC 排序里 NULL 会排到最后，新会话反而看不见。
+    -->
+    <select id="selectMySessionPage" resultType="com.skillhelper.service.entity.TConsultSession">
+        SELECT id, buyer_user_id, seller_user_id, skill_id, last_msg_id, last_msg_preview,
+               last_msg_time, buyer_unread, seller_unread, status, create_time, update_time
+        FROM t_consult_session
+        WHERE (buyer_user_id = #{userId} OR seller_user_id = #{userId})
+        ORDER BY COALESCE(last_msg_time, create_time) DESC, id DESC
+        LIMIT #{offset}, #{pageSize}
+    </select>
+
+    <select id="selectMySessionTotal" resultType="java.lang.Long">
+        SELECT COUNT(*)
+        FROM t_consult_session
+        WHERE (buyer_user_id = #{userId} OR seller_user_id = #{userId})
+    </select>
+
+    <!--
+      总未读数：只对单个用户的少量会话行求和。
+
+      【这里有个极易写错的地方，已经在联调中踩过】
+      天真的写法是 SUM(buyer_unread) + SUM(seller_unread)，
+      但那样会把**对方**的未读也算进我的总数：
+      我是买家、对方发了 2 条 → seller_unread = 2（那是服务商侧的未读），
+      我却看到"我有 2 条未读"，点进去发现只有 1 条。
+      所以必须用 CASE 按「我在这个会话里是哪一方」分别取，
+      各自只加属于自己那一侧的计数。
+
+      写法上刻意保留 (buyer_user_id = ? OR seller_user_id = ?) 的形式，
+      让 MySQL 能用 idx_buyer_time / idx_seller_time 做 index_merge；
+      如果改成 CASE WHEN 包住整个 WHERE，索引就退化成全表扫描了。
+    -->
+    <select id="sumMyUnread" resultType="java.lang.Long">
+        SELECT IFNULL(SUM(CASE WHEN buyer_user_id = #{userId} THEN buyer_unread ELSE 0 END), 0)
+             + IFNULL(SUM(CASE WHEN seller_user_id = #{userId} THEN seller_unread ELSE 0 END), 0)
+        FROM t_consult_session
+        WHERE buyer_user_id = #{userId} OR seller_user_id = #{userId}
+    </select>
+
+    <update id="close">
+        UPDATE t_consult_session
+        SET status = 2, update_time = NOW()
+        WHERE id = #{sessionId} AND status = 1
+    </update>
+</mapper>

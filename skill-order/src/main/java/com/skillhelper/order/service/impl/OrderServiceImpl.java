@@ -3,6 +3,7 @@ package com.skillhelper.order.service.impl;
 import com.skillhelper.common.Enum.FulfillStatusEnum;
 import com.skillhelper.common.Enum.OrderStatusEnum;
 import com.skillhelper.common.auth.UserContext;
+import com.skillhelper.common.comment.EvaluateCheckVo;
 import com.skillhelper.common.contact.UserContactVo;
 import com.skillhelper.common.exception.BizException;
 import com.skillhelper.common.mq.PayResultMessage;
@@ -201,6 +202,10 @@ public class OrderServiceImpl implements OrderService {
                 item.setSellerUserId(sellerUserId);
                 item.setSubOrderNo(subOrderNo);
                 item.setSkillId(draft.skill().getId());
+                // 类目快照：之后「按类目看成交趋势」就变成 order_db 内的单表 SUM，
+                // 不用跨库 JOIN skill_db，也不会因为类目改名让历史统计漂移
+                item.setCategoryId(draft.skill().getCategoryId());
+                item.setCategoryName(draft.skill().getCategoryName());
                 item.setSkillTitle(draft.skill().getSkillTitle());
                 item.setSkillPrice(draft.skill().getPrice());
                 item.setNum(draft.num());
@@ -500,6 +505,95 @@ public class OrderServiceImpl implements OrderService {
                     "支付宝支付失败/trade_status=" + message.getTradeStatus(), "alipay-mq");
             log.warn("订单支付失败: orderNo={}, tradeStatus={}", message.getOrderNo(), message.getTradeStatus());
         }
+    }
+
+    // ------------------------------------------------------------------
+    // 内部接口：评价资格校验
+    // ------------------------------------------------------------------
+
+    /**
+     * 评价资格校验（skill-service 调用）。
+     *
+     * 【为什么由订单一侧给结论，而不是让 skill-service 自己判断】
+     * 判断「能不能评价」需要的三个事实全在 order_db：
+     *   1. 这个订单是不是 buyerUserId 的（t_order.buyer_user_id）；
+     *   2. 这个服务商在不在订单里（t_order_item.seller_user_id）；
+     *   3. 这个服务商的子单是否已 FINISHED（买家确认收货）。
+     * skill-service 要么跨库查（禁止），要么相信前端传的「我已完成」（可伪造）。
+     *
+     * 【为什么返回值是「快照」而不只是布尔值】
+     * 评价落库需要 skillId / subOrderNo / orderNo。如果让前端传，
+     * 买家就能把评价挂到没买过的技能上，或者把差评挂到别的服务商头上。
+     * 所以这三个值一律由这里按 (orderNo, sellerUserId) 查明细带出，
+     * skill-service 直接用它落库，不采信请求体。
+     *
+     * 三种失败情形都返回 allowed=false + reason，而不是抛异常：
+     * 调用方（skill-service）需要把原因展示给用户，
+     * 抛异常会让 Feign 侧只拿到一个笼统的 500。
+     */
+    @Override
+    public EvaluateCheckVo evaluateCheck(String orderNo, Long buyerUserId, Long sellerUserId) {
+        EvaluateCheckVo vo = new EvaluateCheckVo();
+        vo.setAllowed(false);
+        vo.setOrderNo(orderNo);
+        vo.setBuyerUserId(buyerUserId);
+        vo.setSellerUserId(sellerUserId);
+
+        if (isBlank(orderNo) || buyerUserId == null || sellerUserId == null) {
+            vo.setReason("参数不完整，无法校验评价资格");
+            return vo;
+        }
+
+        TOrder order = orderMapper.selectByOrderNo(orderNo);
+        if (order == null) {
+            vo.setReason("订单不存在或已删除");
+            return vo;
+        }
+        vo.setOrderId(order.getId());
+        vo.setOrderStatus(order.getOrderStatus());
+
+        // 1. 必须是该订单的买家
+        if (!buyerUserId.equals(order.getBuyerUserId())) {
+            vo.setReason("只有该订单的买家才能评价");
+            return vo;
+        }
+
+        // 2. 该服务商必须在这个订单里
+        List<TOrderItem> items = orderItemMapper.selectByOrderNoAndSeller(orderNo, sellerUserId);
+        if (items == null || items.isEmpty()) {
+            vo.setReason("该服务商不在这个订单中");
+            return vo;
+        }
+
+        TOrderItem first = items.get(0);
+        vo.setSubOrderNo(first.getSubOrderNo());
+        vo.setSkillId(first.getSkillId());
+        vo.setSkillTitle(first.getSkillTitle());
+        vo.setSkillPrice(first.getSkillPrice());
+        vo.setFulfillStatus(first.getFulfillStatus());
+        vo.setItemCount(items.size());
+
+        // 3. 子单必须已完成（买家确认收货）
+        //    同一个卖家的多条明细共享一个 sub_order_no，状态是按子单整批改的，
+        //    所以取第一条的状态就代表整个子单；但仍然逐条检查一遍，
+        //    避免历史脏数据里出现「同子单状态不一致」时的误判。
+        boolean allFinished = items.stream()
+                .allMatch(i -> FulfillStatusEnum.FINISHED.getCode().equals(i.getFulfillStatus()));
+        if (!allFinished) {
+            vo.setReason("服务尚未完成确认，请先确认收货后再评价");
+            return vo;
+        }
+
+        // 4. 父单必须已支付（理论上 FINISHED 必然已支付，这里做防御性校验）
+        if (!OrderStatusEnum.PAID.getCode().equals(order.getOrderStatus())
+                && !OrderStatusEnum.FINISHED.getCode().equals(order.getOrderStatus())) {
+            vo.setReason("订单当前状态不支持评价：" + OrderStatusEnum.descOf(order.getOrderStatus()));
+            return vo;
+        }
+
+        vo.setAllowed(true);
+        vo.setReason(null);
+        return vo;
     }
 
     // ------------------------------------------------------------------

@@ -127,6 +127,13 @@ export const http = {
   get: (path, params, options) => doFetch(path + buildQuery(params), { ...options, method: 'GET' }),
   post: (path, body, options) => doFetch(path, { ...options, method: 'POST', body }),
   put: (path, body, options) => doFetch(path, { ...options, method: 'PUT', body }),
+  /**
+   * PATCH：局部更新（目前只有「消息标记已读」用它）。
+   *
+   * 为什么不直接用 PUT：PUT 语义是「整体替换」，而标记已读只改 is_read 一个字段。
+   * 后端 TMessageController 也是按 PATCH 暴露的，两边保持一致。
+   */
+  patch: (path, body, options) => doFetch(path, { ...options, method: 'PATCH', body }),
   del: (path, options) => doFetch(path, { ...options, method: 'DELETE' }),
   upload: (path, file, options) => {
     const fd = new FormData()

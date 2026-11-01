@@ -7,6 +7,13 @@ import LoginView from '../views/LoginView.vue'
 import RegisterView from '../views/RegisterView.vue'
 import DashboardView from '../views/DashboardView.vue'
 import MarketView from '../views/MarketView.vue'
+import SkillDetailView from '../views/SkillDetailView.vue'
+import SellerHomeView from '../views/SellerHomeView.vue'
+import FavoritesView from '../views/FavoritesView.vue'
+import CommentsView from '../views/CommentsView.vue'
+import CommentManageView from '../views/CommentManageView.vue'
+import ConsultView from '../views/ConsultView.vue'
+import MessagesView from '../views/MessagesView.vue'
 import OrdersView from '../views/OrdersView.vue'
 import PayResultView from '../views/PayResultView.vue'
 import SkillsView from '../views/SkillsView.vue'
@@ -51,6 +58,59 @@ const routes = [
         component: OrdersView,
         // 只要求登录：买家看自己的订单，卖家也能在这里看到卖给自己的单（后端按身份过滤）
         meta: { title: '我的订单', icon: '🧾' }
+      },
+      {
+        // 技能详情：技能市场与服务商主页都会跳到这里。
+        // 不需要额外角色：市场要求登录，详情页口径一致（后端 currentUserId() 兜住）。
+        path: 'skill/:id',
+        name: 'skill-detail',
+        component: SkillDetailView,
+        meta: { title: '技能详情' }
+      },
+      {
+        // 服务商主页：TA 的全部在售技能 + 收到的评价（需求「进入服务商主页」）
+        path: 'seller/:sellerUserId',
+        name: 'seller-home',
+        component: SellerHomeView,
+        meta: { title: '服务商主页' }
+      },
+      {
+        path: 'favorites',
+        name: 'favorites',
+        component: FavoritesView,
+        meta: { title: '我的收藏', icon: '♥' }
+      },
+      {
+        // 评价：客户看「我写的」，服务商看「我收到的」并可回复
+        path: 'comments',
+        name: 'comments',
+        component: CommentsView,
+        meta: { title: '评价', icon: '⭐' }
+      },
+      {
+        path: 'consult',
+        name: 'consult',
+        component: ConsultView,
+        // 客户和服务商都要用；会话参与者校验在后端（buyer/seller 比对）
+        meta: { title: '站内咨询', icon: '💬' }
+      },
+      {
+        path: 'messages',
+        name: 'messages',
+        component: MessagesView,
+        meta: { title: '消息中心', icon: '🔔' }
+      },
+      {
+        // 管理端评价管理：屏蔽/恢复（comment:manage，与 skill:audit 分开授）
+        path: 'comment-manage',
+        name: 'comment-manage',
+        component: CommentManageView,
+        meta: {
+          title: '评价管理',
+          icon: '🚩',
+          permission: PERM.COMMENT_MANAGE,
+          need: PERM.COMMENT_MANAGE
+        }
       },
       {
         path: 'pay-result',

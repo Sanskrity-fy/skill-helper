@@ -1,0 +1,236 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.skillhelper.service.mapper.TSkillCommentMapper">
+
+    <!--
+      提交评价。
+
+      刻意【不做】先查后插的幂等：查与插之间有窗口，并发下必然双写。
+      正确做法是让 uk_order_seller (order_id, seller_user_id) 报错，
+      Service 捕获 DuplicateKeyException 后翻译成「该订单已评价」。
+
+      useGeneratedKeys 把自增 id 回填到实体，Service 要拿它写日志/发消息。
+    -->
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO t_skill_comment (skill_id, seller_user_id, sub_order_no, order_no, order_id,
+                                     from_user_id, score, status, comment_content,
+                                     is_anonymous, is_deleted, create_time, update_time)
+        VALUES (#{skillId}, #{sellerUserId}, #{subOrderNo}, #{orderNo}, #{orderId},
+                #{fromUserId}, #{score}, #{status}, #{commentContent},
+                #{isAnonymous}, 0, NOW(), NOW())
+    </insert>
+
+    <select id="selectById" resultType="com.skillhelper.service.entity.TSkillComment">
+        SELECT id, skill_id, seller_user_id, sub_order_no, order_no, order_id,
+               from_user_id, score, status, comment_content,
+               hide_reason, hide_by, hide_time, reply_content, reply_time,
+               is_anonymous, is_deleted, create_time, update_time
+        FROM t_skill_comment
+        WHERE id = #{id} AND is_deleted = 0
+    </select>
+
+    <select id="selectByOrderAndSeller" resultType="com.skillhelper.service.entity.TSkillComment">
+        SELECT id, skill_id, seller_user_id, sub_order_no, order_no, order_id,
+               from_user_id, score, status, comment_content,
+               hide_reason, hide_by, hide_time, reply_content, reply_time,
+               is_anonymous, is_deleted, create_time, update_time
+        FROM t_skill_comment
+        WHERE order_id = #{orderId} AND seller_user_id = #{sellerUserId} AND is_deleted = 0
+        LIMIT 1
+    </select>
+
+    <!--
+      用户侧列表的公共列。
+      注意这里【不返回】hide_reason：用户视图里屏蔽的评价根本不会出现，
+      没屏蔽的更不该带上屏蔽理由字段，少给一个字段就少一处泄露面。
+
+      can_reply 不在这里算：它取决于「当前登录用户是不是这条评价的服务商」，
+      数据层不该知道调用者是谁，由 Service 统一填。
+    -->
+    <sql id="userCommentColumns">
+        c.id,
+        c.skill_id,
+        c.seller_user_id,
+        c.order_no,
+        c.sub_order_no,
+        c.from_user_id,
+        c.score,
+        c.comment_content,
+        c.is_anonymous,
+        c.status,
+        c.reply_content,
+        c.reply_time,
+        c.create_time
+    </sql>
+
+    <!--
+      技能详情页评价列表。
+      s.skill_title 用 LEFT JOIN 带快照：技能改名后，历史评价仍应显示
+      评价当时的标题（当前实现取的是技能表当前值，但 LEFT JOIN 能保证
+      技能被删时评价不会整片消失）。
+    -->
+    <select id="selectSkillCommentPage" resultType="com.skillhelper.service.vo.TSkillCommentVo">
+        SELECT <include refid="userCommentColumns"/>,
+               s.skill_title
+        FROM t_skill_comment c
+                 LEFT JOIN t_skill_info s ON s.id = c.skill_id
+        WHERE c.skill_id = #{skillId}
+          AND c.status = 1
+          AND c.is_deleted = 0
+        <if test="score != null">AND c.score = #{score}</if>
+        ORDER BY c.create_time DESC, c.id DESC
+        LIMIT #{offset}, #{pageSize}
+    </select>
+
+    <select id="selectSkillCommentTotal" resultType="java.lang.Long">
+        SELECT COUNT(*)
+        FROM t_skill_comment c
+        WHERE c.skill_id = #{skillId}
+          AND c.status = 1
+          AND c.is_deleted = 0
+        <if test="score != null">AND c.score = #{score}</if>
+    </select>
+
+    <select id="selectSellerCommentPage" resultType="com.skillhelper.service.vo.TSkillCommentVo">
+        SELECT <include refid="userCommentColumns"/>,
+               s.skill_title
+        FROM t_skill_comment c
+                 LEFT JOIN t_skill_info s ON s.id = c.skill_id
+        WHERE c.seller_user_id = #{sellerUserId}
+          AND c.status = 1
+          AND c.is_deleted = 0
+        ORDER BY c.create_time DESC, c.id DESC
+        LIMIT #{offset}, #{pageSize}
+    </select>
+
+    <select id="selectSellerCommentTotal" resultType="java.lang.Long">
+        SELECT COUNT(*)
+        FROM t_skill_comment c
+        WHERE c.seller_user_id = #{sellerUserId}
+          AND c.status = 1
+          AND c.is_deleted = 0
+    </select>
+
+    <!--
+      我的评价：含被屏蔽的（status 会带出来），
+      这样用户能看到「你的评价已被屏蔽，原因：xxx」而不是凭空消失。
+      这是「保留原始记录」在用户侧的体现。
+    -->
+    <select id="selectMyCommentPage" resultType="com.skillhelper.service.vo.TSkillCommentVo">
+        SELECT <include refid="userCommentColumns"/>,
+               c.hide_reason,
+               s.skill_title
+        FROM t_skill_comment c
+                 LEFT JOIN t_skill_info s ON s.id = c.skill_id
+        WHERE c.from_user_id = #{fromUserId}
+          AND c.is_deleted = 0
+        ORDER BY c.create_time DESC, c.id DESC
+        LIMIT #{offset}, #{pageSize}
+    </select>
+
+    <select id="selectMyCommentTotal" resultType="java.lang.Long">
+        SELECT COUNT(*)
+        FROM t_skill_comment c
+        WHERE c.from_user_id = #{fromUserId} AND c.is_deleted = 0
+    </select>
+
+    <!--
+      星级分布。
+      返回 score + cnt 两列，Service 负责摊平成 [1星数, 2星数, 3星数, 4星数, 5星数]。
+      空评分直接不出行（GROUP BY 的特性），Service 要负责补 0，
+      否则前端拿到的数组长度会随数据变化，画柱子时会错位。
+    -->
+    <select id="selectScoreDistribution" resultType="java.util.Map">
+        SELECT c.score AS score, COUNT(*) AS cnt
+        FROM t_skill_comment c
+        WHERE c.skill_id = #{skillId}
+          AND c.status = 1
+          AND c.is_deleted = 0
+        GROUP BY c.score
+    </select>
+
+    <!-- ==================== 管理端 ==================== -->
+
+    <!--
+      管理端列表：不限制 status，被屏蔽的原文、屏蔽理由、屏蔽人都能查到。
+      这是「删除须填写理由并保留原始记录」的管理侧落地点。
+    -->
+    <sql id="adminCommentWhere">
+        c.is_deleted = 0
+        <if test="status != null">AND c.status = #{status}</if>
+        <if test="skillId != null">AND c.skill_id = #{skillId}</if>
+        <if test="sellerUserId != null">AND c.seller_user_id = #{sellerUserId}</if>
+        <if test="orderNo != null and orderNo != ''">AND c.order_no = #{orderNo}</if>
+        <if test="keyword != null and keyword != ''">
+            AND c.comment_content LIKE CONCAT('%', #{keyword}, '%')
+        </if>
+    </sql>
+
+    <select id="selectAdminPage" resultType="com.skillhelper.service.vo.TSkillCommentVo">
+        SELECT <include refid="userCommentColumns"/>,
+               c.hide_reason,
+               c.reply_time,
+               s.skill_title
+        FROM t_skill_comment c
+                 LEFT JOIN t_skill_info s ON s.id = c.skill_id
+        WHERE <include refid="adminCommentWhere"/>
+        ORDER BY c.create_time DESC, c.id DESC
+        LIMIT #{offset}, #{pageSize}
+    </select>
+
+    <select id="selectAdminTotal" resultType="java.lang.Long">
+        SELECT COUNT(*)
+        FROM t_skill_comment c
+        WHERE <include refid="adminCommentWhere"/>
+    </select>
+
+    <!-- ==================== 状态变更 ==================== -->
+
+    <!--
+      屏蔽：条件带 status = 1，重复屏蔽影响 0 行（幂等）。
+      注意只改 status，**故意不动 is_deleted** —— 这就是「保留原始记录」。
+      一旦这里顺手写了 is_deleted = 1，管理员就再也拿不出原文核查了。
+    -->
+    <update id="hide">
+        UPDATE t_skill_comment
+        SET status      = 2,
+            hide_reason = #{hideReason},
+            hide_by     = #{hideBy},
+            hide_time   = NOW(),
+            update_time = NOW()
+        WHERE id = #{id} AND status = 1 AND is_deleted = 0
+    </update>
+
+    <!-- 撤销屏蔽：痕迹一起清掉，否则会出现「正常展示但还挂着屏蔽理由」的矛盾数据 -->
+    <update id="unhide">
+        UPDATE t_skill_comment
+        SET status      = 1,
+            hide_reason = NULL,
+            hide_by     = NULL,
+            hide_time   = NULL,
+            update_time = NOW()
+        WHERE id = #{id} AND status = 2 AND is_deleted = 0
+    </update>
+
+    <!--
+      服务商回复：reply_content IS NULL 保证「只回复一次」，重复提交影响 0 行。
+      不做楼中楼，多轮沟通应该走咨询会话（那边才有未读、实时、风控）。
+    -->
+    <update id="reply">
+        UPDATE t_skill_comment
+        SET reply_content = #{replyContent},
+            reply_time    = NOW(),
+            update_time   = NOW()
+        WHERE id = #{id} AND reply_content IS NULL AND status = 1 AND is_deleted = 0
+    </update>
+
+    <!-- 服务商评分全量重算用（t_seller_stat 初始化 / 每日校准） -->
+    <select id="selectSellerStatGroup" resultType="java.util.Map">
+        SELECT c.seller_user_id AS sellerUserId,
+               COUNT(*)         AS ratingCount,
+               ROUND(AVG(c.score), 2) AS ratingAvg
+        FROM t_skill_comment c
+        WHERE c.status = 1 AND c.is_deleted = 0
+        GROUP BY c.seller_user_id
+    </select>
+</mapper>

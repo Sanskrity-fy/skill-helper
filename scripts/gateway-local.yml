@@ -1,0 +1,34 @@
+# 本地联调专用的网关路由覆盖配置。
+#
+# 用途：没有 Nacos 时（例如只想起 3 个业务服务验证前端链路），
+# 把 lb://服务名 换成直连地址，其余配置沿用 application.yml。
+#
+# 用法：
+#   java -jar skill-gateway/target/skill-gateway-1.0-SNAPSHOT.jar \
+#        --spring.config.additional-location=file:./scripts/gateway-local.yml
+#
+# 注意：
+# 1. 这里必须写完整的 id/uri/predicates —— 只覆盖 uri 而不给 predicates，
+#    GatewayProperties 的绑定会直接失败（ignoreInvalidFields=false），
+#    报错信息只说 "Could not bind properties"，完全看不出是 predicates 缺了。
+# 2. 端口用 18080 避开真实网关的 8080，两边可以同时存在。
+# 3. 这个文件只用于本机联调，不要带去生产环境。
+server:
+  port: 18080
+
+spring:
+  cloud:
+    gateway:
+      routes:
+        - id: skill-user-route
+          uri: http://127.0.0.1:18081
+          predicates:
+            - Path=/user/**,/role/**,/permission/**
+        - id: skill-service-route
+          uri: http://127.0.0.1:18082
+          predicates:
+            - Path=/service/**
+        - id: skill-order-route
+          uri: http://127.0.0.1:18083
+          predicates:
+            - Path=/order/**

@@ -101,6 +101,26 @@
                   >
                     {{ finishingNo === sub.subOrderNo ? '提交中…' : '确认这个小单完成' }}
                   </button>
+                  <!--
+                    已完成的子单才能评价：后端 /comment/submit 会去订单服务校验
+                    fulfill_status = FINISHED，前端这里只是提前把入口露出来。
+                    已评价过的（按 orderNo+sellerUserId 判重）不再显示按钮。
+                  -->
+                  <button
+                    v-else-if="canComment(row, sub)"
+                    class="btn btn--sm"
+                    style="margin-left: auto"
+                    @click="openComment(row, sub)"
+                  >
+                    评价
+                  </button>
+                  <span
+                    v-else-if="sub.fulfillStatus === 'FINISHED' && isEvaluated(row, sub)"
+                    class="tag tag--ok"
+                    style="margin-left: auto"
+                  >
+                    已评价
+                  </span>
                 </div>
 
                 <div class="order-card__items">
@@ -319,6 +339,63 @@
         <button class="btn btn--ghost" @click="detailVisible = false">关闭</button>
       </template>
     </AppModal>
+
+    <!-- ==================== 评价弹窗 ==================== -->
+    <AppModal v-model="commentVisible" title="评价本次服务" width="540px">
+      <div v-if="commentTarget" class="stack" style="gap: 12px">
+        <dl class="kv">
+          <dt>订单号</dt>
+          <dd>{{ commentTarget.orderNo }}</dd>
+          <dt>服务商</dt>
+          <dd>#{{ commentTarget.sub.sellerUserId }}</dd>
+          <dt>技能</dt>
+          <dd>
+            {{ commentTarget.sub.items?.map((i) => i.skillTitle).join('、') || '—' }}
+          </dd>
+        </dl>
+
+        <div class="field" style="margin-bottom: 0">
+          <label class="field__label">评分<span class="req">*</span></label>
+          <div class="row" style="gap: 10px">
+            <StarRating v-model="commentScore" />
+            <span class="cell-mute">{{ SCORE_TEXT[commentScore] || '请打分' }}</span>
+          </div>
+        </div>
+
+        <div class="field" style="margin-bottom: 0">
+          <label class="field__label">评价内容</label>
+          <textarea
+            v-model="commentContent"
+            class="textarea"
+            maxlength="2000"
+            placeholder="说说交付质量、沟通与时效（可留空，仅打分）"
+            style="min-height: 86px"
+          ></textarea>
+        </div>
+
+        <label class="checkbox">
+          <input v-model="commentAnonymous" type="checkbox" />
+          <span>
+            匿名评价
+            <span class="cell-mute" style="font-size: 11.5px">
+              （匿名后不展示你的昵称与头像；平台仍会留痕，用于违规核查）
+            </span>
+          </span>
+        </label>
+
+        <div class="alert alert--info">
+          一个订单里每个服务商只能评价一次。评价会立刻计入该技能与该服务商的综合评分，
+          提交后不可修改。
+        </div>
+      </div>
+
+      <template #footer>
+        <button class="btn btn--ghost" @click="commentVisible = false">取消</button>
+        <button class="btn" :disabled="submittingComment || !commentScore" @click="submitCommentForm">
+          {{ submittingComment ? '提交中…' : '提交评价' }}
+        </button>
+      </template>
+    </AppModal>
   </div>
 </template>
 
@@ -327,8 +404,10 @@ import { onMounted, reactive, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import AppModal from '../components/AppModal.vue'
 import PaginationBar from '../components/PaginationBar.vue'
+import StarRating from '../components/StarRating.vue'
 import { finishOrder, finishSubOrder, getOrder, pageOrders, pageSoldSubOrders } from '../api/order'
 import { createPay, openAlipayCashier, queryPay } from '../api/pay'
+import { pageMyComments, submitComment } from '../api/comment'
 import {
   FULFILL_FINISHABLE_STATUSES,
   FULFILL_STATUS_OPTIONS,
@@ -339,6 +418,15 @@ import {
 } from '../utils/constants'
 import { formatDateTime, formatPrice } from '../utils/format'
 import { toast, toastError } from '../utils/toast'
+
+/** 评分对应的文案，纯粹为了引导用户理解 1~5 分的差别 */
+const SCORE_TEXT = {
+  1: '非常不满意',
+  2: '不太满意',
+  3: '一般',
+  4: '满意',
+  5: '非常满意'
+}
 
 /** 父单是否可确认完成：优先用后端给的 finishable，兜底按本地枚举判断 */
 function isFinishable(order) {
@@ -369,6 +457,83 @@ const finishingNo = ref('')
 const detailVisible = ref(false)
 const detailLoading = ref(false)
 const detail = ref(null)
+
+/* ---------------- 评价 ---------------- */
+const commentVisible = ref(false)
+const commentTarget = ref(null)
+const commentScore = ref(5)
+const commentContent = ref('')
+const commentAnonymous = ref(false)
+const submittingComment = ref(false)
+
+/**
+ * 已评价的子单集合，key = orderNo + '|' + sellerUserId。
+ *
+ * 为什么不给每条子单额外调一个接口：/comment/my 一次就能把我写过的评价都拿回来，
+ * 十几条的量级完全够用，而且能同时覆盖「刚提交完要立刻变已评价」这个场景。
+ * 判重键必须带 sellerUserId —— 一单多卖家时每个服务商各能评一次。
+ */
+const evaluatedKeys = ref(new Set())
+
+function evaluateKey(orderNo, sellerUserId) {
+  return `${orderNo}|${sellerUserId}`
+}
+
+function isEvaluated(order, sub) {
+  return evaluatedKeys.value.has(evaluateKey(order.orderNo, sub.sellerUserId))
+}
+
+/** 能评价的前提：子单已完成（后端还会再校验一次，这里只是别让用户白点） */
+function canComment(order, sub) {
+  if (sub.fulfillStatus !== 'FINISHED') return false
+  return !isEvaluated(order, sub)
+}
+
+async function loadMyComments() {
+  try {
+    const data = await pageMyComments({ pageNum: 1, pageSize: 50 })
+    const keys = new Set()
+    ;(data?.records ?? []).forEach((c) => {
+      if (c.orderNo && c.sellerUserId) keys.add(evaluateKey(c.orderNo, c.sellerUserId))
+    })
+    evaluatedKeys.value = keys
+  } catch {
+    // 拉不到就当作"都没评价过"：点进去后端会挡住重复提交，不会产生脏数据
+  }
+}
+
+function openComment(order, sub) {
+  commentTarget.value = { orderNo: order.orderNo, sub }
+  commentScore.value = 5
+  commentContent.value = ''
+  commentAnonymous.value = false
+  commentVisible.value = true
+}
+
+async function submitCommentForm() {
+  if (!commentScore.value) {
+    toast.warn('请打分')
+    return
+  }
+  submittingComment.value = true
+  try {
+    await submitComment({
+      orderNo: commentTarget.value.orderNo,
+      sellerUserId: commentTarget.value.sub.sellerUserId,
+      score: commentScore.value,
+      commentContent: commentContent.value || null,
+      isAnonymous: commentAnonymous.value ? 1 : 0
+    })
+    toast.success('评价已提交，感谢反馈')
+    commentVisible.value = false
+    // 立刻刷新已评价集合，按钮变成「已评价」
+    await loadMyComments()
+  } catch (e) {
+    toastError(e, '评价提交失败')
+  } finally {
+    submittingComment.value = false
+  }
+}
 
 async function load() {
   loading.value = true
@@ -515,7 +680,10 @@ async function openDetailByNo(orderNo) {
   }
 }
 
-onMounted(load)
+onMounted(() => {
+  load()
+  loadMyComments()
+})
 </script>
 
 <style scoped>

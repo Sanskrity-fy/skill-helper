@@ -1,0 +1,309 @@
+﻿Standard Commons Logging discovery in action with spring-jcl: please remove commons-logging.jar from classpath in order to avoid potential conflicts
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+ :: Spring Boot ::                (v3.2.5)
+
+2026-11-01T23:08:00.895+08:00  INFO 61976 --- [skill-gateway] [           main] c.s.gateway.SkillGatewayApplication      : Starting SkillGatewayApplication using Java 21.0.10 with PID 61976 (D:\Java\skill-helper\skill-helper\skill-gateway\target\skill-gateway-1.0-SNAPSHOT.jar started by FY in D:\Java\skill-helper\skill-helper)
+2026-11-01T23:08:00.898+08:00  INFO 61976 --- [skill-gateway] [           main] c.s.gateway.SkillGatewayApplication      : No active profile set, falling back to 1 default profile: "default"
+2026-11-01T23:08:01.974+08:00  INFO 61976 --- [skill-gateway] [           main] o.s.cloud.context.scope.GenericScope     : BeanFactory id=02cda215-aefd-326a-92ca-c188ba59ca1e
+2026-11-01T23:08:02.049+08:00  WARN 61976 --- [skill-gateway] [           main] trationDelegate$BeanPostProcessorChecker : Bean 'org.springframework.cloud.client.loadbalancer.LoadBalancerAutoConfiguration$DeferringLoadBalancerInterceptorConfig' of type [org.springframework.cloud.client.loadbalancer.LoadBalancerAutoConfiguration$DeferringLoadBalancerInterceptorConfig] is not eligible for getting processed by all BeanPostProcessors (for example: not eligible for auto-proxying). The currently created BeanPostProcessor [lbRestClientPostProcessor] is declared through a non-static factory method on that class; consider declaring it as static instead.
+2026-11-01T23:08:02.051+08:00  WARN 61976 --- [skill-gateway] [           main] trationDelegate$BeanPostProcessorChecker : Bean 'deferringLoadBalancerInterceptor' of type [org.springframework.cloud.client.loadbalancer.DeferringLoadBalancerInterceptor] is not eligible for getting processed by all BeanPostProcessors (for example: not eligible for auto-proxying). Is this bean getting eagerly injected into a currently created BeanPostProcessor [lbRestClientPostProcessor]? Check the corresponding BeanPostProcessor declaration and its dependencies.
+2026-11-01T23:08:02.054+08:00  WARN 61976 --- [skill-gateway] [           main] trationDelegate$BeanPostProcessorChecker : Bean 'org.springframework.cloud.client.loadbalancer.reactive.LoadBalancerBeanPostProcessorAutoConfiguration' of type [org.springframework.cloud.client.loadbalancer.reactive.LoadBalancerBeanPostProcessorAutoConfiguration] is not eligible for getting processed by all BeanPostProcessors (for example: not eligible for auto-proxying). The currently created BeanPostProcessor [loadBalancerWebClientBuilderBeanPostProcessor] is declared through a non-static factory method on that class; consider declaring it as static instead.
+2026-11-01T23:08:02.056+08:00  WARN 61976 --- [skill-gateway] [           main] trationDelegate$BeanPostProcessorChecker : Bean 'org.springframework.cloud.client.loadbalancer.reactive.LoadBalancerBeanPostProcessorAutoConfiguration$ReactorDeferringLoadBalancerFilterConfig' of type [org.springframework.cloud.client.loadbalancer.reactive.LoadBalancerBeanPostProcessorAutoConfiguration$ReactorDeferringLoadBalancerFilterConfig] is not eligible for getting processed by all BeanPostProcessors (for example: not eligible for auto-proxying). Is this bean getting eagerly injected into a currently created BeanPostProcessor [loadBalancerWebClientBuilderBeanPostProcessor]? Check the corresponding BeanPostProcessor declaration and its dependencies.
+2026-11-01T23:08:02.057+08:00  WARN 61976 --- [skill-gateway] [           main] trationDelegate$BeanPostProcessorChecker : Bean 'reactorDeferringLoadBalancerExchangeFilterFunction' of type [org.springframework.cloud.client.loadbalancer.reactive.DeferringLoadBalancerExchangeFilterFunction] is not eligible for getting processed by all BeanPostProcessors (for example: not eligible for auto-proxying). Is this bean getting eagerly injected into a currently created BeanPostProcessor [loadBalancerWebClientBuilderBeanPostProcessor]? Check the corresponding BeanPostProcessor declaration and its dependencies.
+2026-11-01T23:08:03.549+08:00  INFO 61976 --- [skill-gateway] [           main] o.s.cloud.commons.util.InetUtils         : Cannot determine local hostname
+2026-11-01T23:08:04.576+08:00  INFO 61976 --- [skill-gateway] [           main] o.s.cloud.commons.util.InetUtils         : Cannot determine local hostname
+2026-11-01T23:08:04.778+08:00  INFO 61976 --- [skill-gateway] [           main] o.s.c.g.r.RouteDefinitionRouteLocator    : Loaded RoutePredicateFactory [After]
+2026-11-01T23:08:04.778+08:00  INFO 61976 --- [skill-gateway] [           main] o.s.c.g.r.RouteDefinitionRouteLocator    : Loaded RoutePredicateFactory [Before]
+2026-11-01T23:08:04.778+08:00  INFO 61976 --- [skill-gateway] [           main] o.s.c.g.r.RouteDefinitionRouteLocator    : Loaded RoutePredicateFactory [Between]
+2026-11-01T23:08:04.778+08:00  INFO 61976 --- [skill-gateway] [           main] o.s.c.g.r.RouteDefinitionRouteLocator    : Loaded RoutePredicateFactory [Cookie]
+2026-11-01T23:08:04.778+08:00  INFO 61976 --- [skill-gateway] [           main] o.s.c.g.r.RouteDefinitionRouteLocator    : Loaded RoutePredicateFactory [Header]
+2026-11-01T23:08:04.778+08:00  INFO 61976 --- [skill-gateway] [           main] o.s.c.g.r.RouteDefinitionRouteLocator    : Loaded RoutePredicateFactory [Host]
+2026-11-01T23:08:04.778+08:00  INFO 61976 --- [skill-gateway] [           main] o.s.c.g.r.RouteDefinitionRouteLocator    : Loaded RoutePredicateFactory [Method]
+2026-11-01T23:08:04.779+08:00  INFO 61976 --- [skill-gateway] [           main] o.s.c.g.r.RouteDefinitionRouteLocator    : Loaded RoutePredicateFactory [Path]
+2026-11-01T23:08:04.779+08:00  INFO 61976 --- [skill-gateway] [           main] o.s.c.g.r.RouteDefinitionRouteLocator    : Loaded RoutePredicateFactory [Query]
+2026-11-01T23:08:04.779+08:00  INFO 61976 --- [skill-gateway] [           main] o.s.c.g.r.RouteDefinitionRouteLocator    : Loaded RoutePredicateFactory [ReadBody]
+2026-11-01T23:08:04.779+08:00  INFO 61976 --- [skill-gateway] [           main] o.s.c.g.r.RouteDefinitionRouteLocator    : Loaded RoutePredicateFactory [RemoteAddr]
+2026-11-01T23:08:04.779+08:00  INFO 61976 --- [skill-gateway] [           main] o.s.c.g.r.RouteDefinitionRouteLocator    : Loaded RoutePredicateFactory [XForwardedRemoteAddr]
+2026-11-01T23:08:04.779+08:00  INFO 61976 --- [skill-gateway] [           main] o.s.c.g.r.RouteDefinitionRouteLocator    : Loaded RoutePredicateFactory [Weight]
+2026-11-01T23:08:04.779+08:00  INFO 61976 --- [skill-gateway] [           main] o.s.c.g.r.RouteDefinitionRouteLocator    : Loaded RoutePredicateFactory [CloudFoundryRouteService]
+2026-11-01T23:08:05.935+08:00  INFO 61976 --- [skill-gateway] [           main] o.s.cloud.commons.util.InetUtils         : Cannot determine local hostname
+2026-11-01T23:08:06.051+08:00  WARN 61976 --- [skill-gateway] [           main] iguration$LoadBalancerCaffeineWarnLogger : Spring Cloud LoadBalancer is currently working with the default cache. While this cache implementation is useful for development and tests, it's recommended to use Caffeine cache in production.You can switch to using Caffeine cache, by adding it and org.springframework.cache.caffeine.CaffeineCacheManager to the classpath.
+2026-11-01T23:08:06.218+08:00  INFO 61976 --- [skill-gateway] [           main] o.s.b.web.embedded.netty.NettyWebServer  : Netty started on port 8080
+2026-11-01T23:08:07.225+08:00  INFO 61976 --- [skill-gateway] [           main] o.s.cloud.commons.util.InetUtils         : Cannot determine local hostname
+2026-11-01T23:08:08.237+08:00  INFO 61976 --- [skill-gateway] [           main] o.s.cloud.commons.util.InetUtils         : Cannot determine local hostname
+2026-11-01T23:08:08.243+08:00  INFO 61976 --- [skill-gateway] [           main] com.alibaba.nacos.client.naming          : initializer namespace from ans.namespace attribute : null
+2026-11-01T23:08:08.245+08:00  INFO 61976 --- [skill-gateway] [           main] com.alibaba.nacos.client.naming          : initializer namespace from ALIBABA_ALIWARE_NAMESPACE attribute :null
+2026-11-01T23:08:08.246+08:00  INFO 61976 --- [skill-gateway] [           main] com.alibaba.nacos.client.naming          : initializer namespace from namespace attribute :null
+2026-11-01T23:08:08.246+08:00  INFO 61976 --- [skill-gateway] [       Thread-4] c.a.n.c.a.r.identify.CredentialWatcher   : null No credential found
+2026-11-01T23:08:08.258+08:00  INFO 61976 --- [skill-gateway] [           main] com.alibaba.nacos.client.naming          : FailoverDataSource type is class com.alibaba.nacos.client.naming.backups.datasource.DiskFailoverDataSource
+2026-11-01T23:08:08.270+08:00  INFO 61976 --- [skill-gateway] [           main] c.alibaba.nacos.client.utils.ParamUtil   : [settings] [req-serv] nacos-server port:8848
+2026-11-01T23:08:08.270+08:00  INFO 61976 --- [skill-gateway] [           main] c.alibaba.nacos.client.utils.ParamUtil   : [settings] [http-client] connect timeout:1000
+2026-11-01T23:08:08.270+08:00  INFO 61976 --- [skill-gateway] [           main] c.alibaba.nacos.client.utils.ParamUtil   : PER_TASK_CONFIG_SIZE: 3000.0
+2026-11-01T23:08:08.274+08:00  INFO 61976 --- [skill-gateway] [           main] c.a.n.p.a.s.c.ClientAuthPluginManager    : [ClientAuthPluginManager] Load ClientAuthService com.alibaba.nacos.client.auth.impl.NacosClientAuthServiceImpl success.
+2026-11-01T23:08:08.274+08:00  INFO 61976 --- [skill-gateway] [           main] c.a.n.p.a.s.c.ClientAuthPluginManager    : [ClientAuthPluginManager] Load ClientAuthService com.alibaba.nacos.client.auth.ram.RamClientAuthServiceImpl success.
+2026-11-01T23:08:08.418+08:00  INFO 61976 --- [skill-gateway] [           main] com.alibaba.nacos.common.remote.client   : [RpcClientFactory] create a new rpc client of 84a720e5-0acf-4954-87dd-52334d57a471
+2026-11-01T23:08:08.435+08:00  INFO 61976 --- [skill-gateway] [           main] com.alibaba.nacos.client.naming          : Create naming rpc client for uuid->84a720e5-0acf-4954-87dd-52334d57a471
+2026-11-01T23:08:08.436+08:00  INFO 61976 --- [skill-gateway] [           main] com.alibaba.nacos.common.remote.client   : [84a720e5-0acf-4954-87dd-52334d57a471] RpcClient init, ServerListFactory = com.alibaba.nacos.client.naming.core.ServerListManager
+2026-11-01T23:08:08.436+08:00  INFO 61976 --- [skill-gateway] [           main] com.alibaba.nacos.common.remote.client   : [84a720e5-0acf-4954-87dd-52334d57a471] Registry connection listener to current client:com.alibaba.nacos.client.naming.remote.gprc.redo.NamingGrpcRedoService
+2026-11-01T23:08:08.436+08:00  INFO 61976 --- [skill-gateway] [           main] com.alibaba.nacos.common.remote.client   : [84a720e5-0acf-4954-87dd-52334d57a471] Register server push request handler:com.alibaba.nacos.client.naming.remote.gprc.NamingPushRequestHandler
+2026-11-01T23:08:08.438+08:00  INFO 61976 --- [skill-gateway] [           main] com.alibaba.nacos.common.remote.client   : [84a720e5-0acf-4954-87dd-52334d57a471] Try to connect to server on start up, server: {serverIp = 'localhost', server main port = 8848}
+2026-11-01T23:08:08.452+08:00  INFO 61976 --- [skill-gateway] [           main] c.a.n.c.remote.client.grpc.GrpcClient    : grpc client connection server:localhost ip,serverPort:9848,grpcTslConfig:{"sslProvider":"","enableTls":false,"mutualAuthEnable":false,"trustAll":false}
+2026-11-01T23:08:08.869+08:00  INFO 61976 --- [skill-gateway] [           main] c.a.n.c.a.AbstractAbilityControlManager  : Ready to get current node abilities...
+2026-11-01T23:08:08.871+08:00  INFO 61976 --- [skill-gateway] [           main] c.a.n.c.a.AbstractAbilityControlManager  : Ready to initialize current node abilities, support modes: [SDK_CLIENT]
+2026-11-01T23:08:08.871+08:00  INFO 61976 --- [skill-gateway] [           main] c.a.n.c.a.AbstractAbilityControlManager  : Initialize current abilities finish...
+2026-11-01T23:08:08.872+08:00  INFO 61976 --- [skill-gateway] [           main] c.a.n.c.a.d.NacosAbilityManagerHolder    : [AbilityControlManager] Successfully initialize AbilityControlManager
+2026-11-01T23:08:08.984+08:00  INFO 61976 --- [skill-gateway] [           main] com.alibaba.nacos.common.remote.client   : [84a720e5-0acf-4954-87dd-52334d57a471] Success to connect to server [localhost:8848] on start up, connectionId = 1793545688807_127.0.0.1_58730
+2026-11-01T23:08:08.984+08:00  INFO 61976 --- [skill-gateway] [remote.worker.0] com.alibaba.nacos.common.remote.client   : [84a720e5-0acf-4954-87dd-52334d57a471] Notify connected event to listeners.
+2026-11-01T23:08:08.984+08:00  INFO 61976 --- [skill-gateway] [remote.worker.0] com.alibaba.nacos.client.naming          : Grpc connection connect
+2026-11-01T23:08:08.985+08:00  INFO 61976 --- [skill-gateway] [           main] com.alibaba.nacos.common.remote.client   : [84a720e5-0acf-4954-87dd-52334d57a471] Register server push request handler:com.alibaba.nacos.common.remote.client.RpcClient$ConnectResetRequestHandler
+2026-11-01T23:08:08.985+08:00  INFO 61976 --- [skill-gateway] [           main] com.alibaba.nacos.common.remote.client   : [84a720e5-0acf-4954-87dd-52334d57a471] Register server push request handler:com.alibaba.nacos.common.remote.client.RpcClient$$Lambda/0x0000017a276cf1a8
+2026-11-01T23:08:08.986+08:00  INFO 61976 --- [skill-gateway] [           main] com.alibaba.nacos.client.naming          : [REGISTER-SERVICE] public registering service skill-gateway with instance Instance{instanceId='null', ip='192.168.153.1', port=8080, weight=1.0, healthy=true, enabled=true, ephemeral=true, clusterName='DEFAULT', serviceName='null', metadata={IPv6=[2408:8453:2b:f70b:d003:5ad2:f0e1:6321], preserved.register.source=SPRING_CLOUD}}
+2026-11-01T23:08:08.999+08:00  INFO 61976 --- [skill-gateway] [           main] c.a.c.n.registry.NacosServiceRegistry    : nacos registry, DEFAULT_GROUP skill-gateway 192.168.153.1:8080 register finished
+2026-11-01T23:08:09.040+08:00  INFO 61976 --- [skill-gateway] [           main] c.s.gateway.SkillGatewayApplication      : Started SkillGatewayApplication in 9.725 seconds (process running for 10.263)
+2026-11-01T23:08:32.855+08:00  INFO 61976 --- [skill-gateway] [oundedElastic-1] com.alibaba.nacos.client.naming          : [SUBSCRIBE-SERVICE] service:skill-user, group:DEFAULT_GROUP, clusters: 
+2026-11-01T23:08:32.855+08:00  INFO 61976 --- [skill-gateway] [oundedElastic-1] com.alibaba.nacos.client.naming          : [GRPC-SUBSCRIBE] service:skill-user, group:DEFAULT_GROUP, cluster: 
+2026-11-01T23:08:32.868+08:00  INFO 61976 --- [skill-gateway] [oundedElastic-1] com.alibaba.nacos.client.naming          : init new ips(1) service: DEFAULT_GROUP@@skill-user -> [{"ip":"127.0.0.1","port":8081,"weight":1.0,"healthy":true,"enabled":true,"ephemeral":true,"clusterName":"DEFAULT","serviceName":"DEFAULT_GROUP@@skill-user","metadata":{"preserved.register.source":"SPRING_CLOUD"},"ipDeleteTimeout":30000,"instanceHeartBeatInterval":5000,"instanceHeartBeatTimeOut":15000}]
+2026-11-01T23:08:32.878+08:00  INFO 61976 --- [skill-gateway] [oundedElastic-1] com.alibaba.nacos.client.naming          : current ips:(1) service: DEFAULT_GROUP@@skill-user -> [{"ip":"127.0.0.1","port":8081,"weight":1.0,"healthy":true,"enabled":true,"ephemeral":true,"clusterName":"DEFAULT","serviceName":"DEFAULT_GROUP@@skill-user","metadata":{"preserved.register.source":"SPRING_CLOUD"},"ipDeleteTimeout":30000,"instanceHeartBeatInterval":5000,"instanceHeartBeatTimeOut":15000}]
+2026-11-01T23:08:32.881+08:00 ERROR 61976 --- [skill-gateway] [oundedElastic-1] com.alibaba.nacos.client.naming          : [NA] failed to write cache for dom:skill-user
+
+java.io.IOException: file not exist
+	at com.alibaba.nacos.client.utils.ConcurrentDiskUtil.writeFileContent(ConcurrentDiskUtil.java:121) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.client.naming.cache.DiskCache.write(DiskCache.java:73) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.client.naming.cache.ServiceInfoHolder.processServiceInfo(ServiceInfoHolder.java:151) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.client.naming.remote.NamingClientProxyDelegate.subscribe(NamingClientProxyDelegate.java:172) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.client.naming.NacosNamingService.getServiceInfoBySubscribe(NacosNamingService.java:330) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.client.naming.NacosNamingService.getServiceInfo(NacosNamingService.java:351) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.client.naming.NacosNamingService.selectInstances(NacosNamingService.java:299) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.client.naming.NacosNamingService.selectInstances(NacosNamingService.java:275) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.client.naming.NacosNamingService.selectInstances(NacosNamingService.java:263) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.cloud.nacos.discovery.NacosServiceDiscovery.getInstances(NacosServiceDiscovery.java:58) ~[spring-cloud-starter-alibaba-nacos-discovery-2023.0.1.0.jar!/:2023.0.1.0]
+	at com.alibaba.cloud.nacos.discovery.reactive.NacosReactiveDiscoveryClient.lambda$loadInstancesFromNacos$1(NacosReactiveDiscoveryClient.java:68) ~[spring-cloud-starter-alibaba-nacos-discovery-2023.0.1.0.jar!/:2023.0.1.0]
+	at reactor.core.publisher.FluxFlatMap.trySubscribeScalarMap(FluxFlatMap.java:153) ~[reactor-core-3.6.5.jar!/:3.6.5]
+	at reactor.core.publisher.MonoFlatMapMany.subscribeOrReturn(MonoFlatMapMany.java:49) ~[reactor-core-3.6.5.jar!/:3.6.5]
+	at reactor.core.publisher.FluxFromMonoOperator.subscribe(FluxFromMonoOperator.java:77) ~[reactor-core-3.6.5.jar!/:3.6.5]
+	at reactor.core.publisher.FluxSubscribeOn$SubscribeOnSubscriber.run(FluxSubscribeOn.java:194) ~[reactor-core-3.6.5.jar!/:3.6.5]
+	at reactor.core.scheduler.WorkerTask.call(WorkerTask.java:84) ~[reactor-core-3.6.5.jar!/:3.6.5]
+	at reactor.core.scheduler.WorkerTask.call(WorkerTask.java:37) ~[reactor-core-3.6.5.jar!/:3.6.5]
+	at java.base/java.util.concurrent.FutureTask.run(FutureTask.java:317) ~[na:na]
+	at java.base/java.util.concurrent.ScheduledThreadPoolExecutor$ScheduledFutureTask.run(ScheduledThreadPoolExecutor.java:304) ~[na:na]
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1144) ~[na:na]
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:642) ~[na:na]
+	at java.base/java.lang.Thread.run(Thread.java:1583) ~[na:na]
+
+2026-11-01T23:08:33.426+08:00  INFO 61976 --- [skill-gateway] [or-localhost-15] com.alibaba.nacos.common.remote.client   : [84a720e5-0acf-4954-87dd-52334d57a471] Receive server push request, request = NotifySubscriberRequest, requestId = 2
+2026-11-01T23:08:33.426+08:00  INFO 61976 --- [skill-gateway] [or-localhost-15] com.alibaba.nacos.common.remote.client   : [84a720e5-0acf-4954-87dd-52334d57a471] Ack server push request, request = NotifySubscriberRequest, requestId = 2
+2026-11-01T23:08:40.268+08:00  INFO 61976 --- [skill-gateway] [oundedElastic-1] com.alibaba.nacos.client.naming          : [SUBSCRIBE-SERVICE] service:skill-service, group:DEFAULT_GROUP, clusters: 
+2026-11-01T23:08:40.268+08:00  INFO 61976 --- [skill-gateway] [oundedElastic-1] com.alibaba.nacos.client.naming          : [GRPC-SUBSCRIBE] service:skill-service, group:DEFAULT_GROUP, cluster: 
+2026-11-01T23:08:40.273+08:00  INFO 61976 --- [skill-gateway] [oundedElastic-1] com.alibaba.nacos.client.naming          : init new ips(1) service: DEFAULT_GROUP@@skill-service -> [{"ip":"127.0.0.1","port":8082,"weight":1.0,"healthy":true,"enabled":true,"ephemeral":true,"clusterName":"DEFAULT","serviceName":"DEFAULT_GROUP@@skill-service","metadata":{"preserved.register.source":"SPRING_CLOUD"},"ipDeleteTimeout":30000,"instanceHeartBeatInterval":5000,"instanceHeartBeatTimeOut":15000}]
+2026-11-01T23:08:40.274+08:00  INFO 61976 --- [skill-gateway] [oundedElastic-1] com.alibaba.nacos.client.naming          : current ips:(1) service: DEFAULT_GROUP@@skill-service -> [{"ip":"127.0.0.1","port":8082,"weight":1.0,"healthy":true,"enabled":true,"ephemeral":true,"clusterName":"DEFAULT","serviceName":"DEFAULT_GROUP@@skill-service","metadata":{"preserved.register.source":"SPRING_CLOUD"},"ipDeleteTimeout":30000,"instanceHeartBeatInterval":5000,"instanceHeartBeatTimeOut":15000}]
+2026-11-01T23:08:40.275+08:00 ERROR 61976 --- [skill-gateway] [oundedElastic-1] com.alibaba.nacos.client.naming          : [NA] failed to write cache for dom:skill-service
+
+java.io.IOException: file not exist
+	at com.alibaba.nacos.client.utils.ConcurrentDiskUtil.writeFileContent(ConcurrentDiskUtil.java:121) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.client.naming.cache.DiskCache.write(DiskCache.java:73) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.client.naming.cache.ServiceInfoHolder.processServiceInfo(ServiceInfoHolder.java:151) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.client.naming.remote.NamingClientProxyDelegate.subscribe(NamingClientProxyDelegate.java:172) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.client.naming.NacosNamingService.getServiceInfoBySubscribe(NacosNamingService.java:330) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.client.naming.NacosNamingService.getServiceInfo(NacosNamingService.java:351) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.client.naming.NacosNamingService.selectInstances(NacosNamingService.java:299) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.client.naming.NacosNamingService.selectInstances(NacosNamingService.java:275) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.client.naming.NacosNamingService.selectInstances(NacosNamingService.java:263) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.cloud.nacos.discovery.NacosServiceDiscovery.getInstances(NacosServiceDiscovery.java:58) ~[spring-cloud-starter-alibaba-nacos-discovery-2023.0.1.0.jar!/:2023.0.1.0]
+	at com.alibaba.cloud.nacos.discovery.reactive.NacosReactiveDiscoveryClient.lambda$loadInstancesFromNacos$1(NacosReactiveDiscoveryClient.java:68) ~[spring-cloud-starter-alibaba-nacos-discovery-2023.0.1.0.jar!/:2023.0.1.0]
+	at reactor.core.publisher.FluxFlatMap.trySubscribeScalarMap(FluxFlatMap.java:153) ~[reactor-core-3.6.5.jar!/:3.6.5]
+	at reactor.core.publisher.MonoFlatMapMany.subscribeOrReturn(MonoFlatMapMany.java:49) ~[reactor-core-3.6.5.jar!/:3.6.5]
+	at reactor.core.publisher.FluxFromMonoOperator.subscribe(FluxFromMonoOperator.java:77) ~[reactor-core-3.6.5.jar!/:3.6.5]
+	at reactor.core.publisher.FluxSubscribeOn$SubscribeOnSubscriber.run(FluxSubscribeOn.java:194) ~[reactor-core-3.6.5.jar!/:3.6.5]
+	at reactor.core.scheduler.WorkerTask.call(WorkerTask.java:84) ~[reactor-core-3.6.5.jar!/:3.6.5]
+	at reactor.core.scheduler.WorkerTask.call(WorkerTask.java:37) ~[reactor-core-3.6.5.jar!/:3.6.5]
+	at java.base/java.util.concurrent.FutureTask.run(FutureTask.java:317) ~[na:na]
+	at java.base/java.util.concurrent.ScheduledThreadPoolExecutor$ScheduledFutureTask.run(ScheduledThreadPoolExecutor.java:304) ~[na:na]
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1144) ~[na:na]
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:642) ~[na:na]
+	at java.base/java.lang.Thread.run(Thread.java:1583) ~[na:na]
+
+2026-11-01T23:08:40.819+08:00  INFO 61976 --- [skill-gateway] [or-localhost-19] com.alibaba.nacos.common.remote.client   : [84a720e5-0acf-4954-87dd-52334d57a471] Receive server push request, request = NotifySubscriberRequest, requestId = 3
+2026-11-01T23:08:40.820+08:00  INFO 61976 --- [skill-gateway] [or-localhost-19] com.alibaba.nacos.common.remote.client   : [84a720e5-0acf-4954-87dd-52334d57a471] Ack server push request, request = NotifySubscriberRequest, requestId = 3
+2026-11-01T23:11:05.029+08:00  INFO 61976 --- [skill-gateway] [tor-http-nio-15] c.s.gateway.filter.AuthGlobalFilter      : 从 query 参数取 token（长连接路径）: GET /service/consult/sse
+2026-11-01T23:11:35.801+08:00  INFO 61976 --- [skill-gateway] [oundedElastic-2] com.alibaba.nacos.client.naming          : [SUBSCRIBE-SERVICE] service:skill-order, group:DEFAULT_GROUP, clusters: 
+2026-11-01T23:11:35.801+08:00  INFO 61976 --- [skill-gateway] [oundedElastic-2] com.alibaba.nacos.client.naming          : [GRPC-SUBSCRIBE] service:skill-order, group:DEFAULT_GROUP, cluster: 
+2026-11-01T23:11:35.807+08:00  INFO 61976 --- [skill-gateway] [oundedElastic-2] com.alibaba.nacos.client.naming          : init new ips(1) service: DEFAULT_GROUP@@skill-order -> [{"ip":"127.0.0.1","port":8083,"weight":1.0,"healthy":true,"enabled":true,"ephemeral":true,"clusterName":"DEFAULT","serviceName":"DEFAULT_GROUP@@skill-order","metadata":{"preserved.register.source":"SPRING_CLOUD"},"ipDeleteTimeout":30000,"instanceHeartBeatInterval":5000,"instanceHeartBeatTimeOut":15000}]
+2026-11-01T23:11:35.809+08:00  INFO 61976 --- [skill-gateway] [oundedElastic-2] com.alibaba.nacos.client.naming          : current ips:(1) service: DEFAULT_GROUP@@skill-order -> [{"ip":"127.0.0.1","port":8083,"weight":1.0,"healthy":true,"enabled":true,"ephemeral":true,"clusterName":"DEFAULT","serviceName":"DEFAULT_GROUP@@skill-order","metadata":{"preserved.register.source":"SPRING_CLOUD"},"ipDeleteTimeout":30000,"instanceHeartBeatInterval":5000,"instanceHeartBeatTimeOut":15000}]
+2026-11-01T23:11:35.810+08:00 ERROR 61976 --- [skill-gateway] [oundedElastic-2] com.alibaba.nacos.client.naming          : [NA] failed to write cache for dom:skill-order
+
+java.io.IOException: file not exist
+	at com.alibaba.nacos.client.utils.ConcurrentDiskUtil.writeFileContent(ConcurrentDiskUtil.java:121) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.client.naming.cache.DiskCache.write(DiskCache.java:73) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.client.naming.cache.ServiceInfoHolder.processServiceInfo(ServiceInfoHolder.java:151) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.client.naming.remote.NamingClientProxyDelegate.subscribe(NamingClientProxyDelegate.java:172) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.client.naming.NacosNamingService.getServiceInfoBySubscribe(NacosNamingService.java:330) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.client.naming.NacosNamingService.getServiceInfo(NacosNamingService.java:351) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.client.naming.NacosNamingService.selectInstances(NacosNamingService.java:299) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.client.naming.NacosNamingService.selectInstances(NacosNamingService.java:275) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.client.naming.NacosNamingService.selectInstances(NacosNamingService.java:263) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.cloud.nacos.discovery.NacosServiceDiscovery.getInstances(NacosServiceDiscovery.java:58) ~[spring-cloud-starter-alibaba-nacos-discovery-2023.0.1.0.jar!/:2023.0.1.0]
+	at com.alibaba.cloud.nacos.discovery.reactive.NacosReactiveDiscoveryClient.lambda$loadInstancesFromNacos$1(NacosReactiveDiscoveryClient.java:68) ~[spring-cloud-starter-alibaba-nacos-discovery-2023.0.1.0.jar!/:2023.0.1.0]
+	at reactor.core.publisher.FluxFlatMap.trySubscribeScalarMap(FluxFlatMap.java:153) ~[reactor-core-3.6.5.jar!/:3.6.5]
+	at reactor.core.publisher.MonoFlatMapMany.subscribeOrReturn(MonoFlatMapMany.java:49) ~[reactor-core-3.6.5.jar!/:3.6.5]
+	at reactor.core.publisher.FluxFromMonoOperator.subscribe(FluxFromMonoOperator.java:77) ~[reactor-core-3.6.5.jar!/:3.6.5]
+	at reactor.core.publisher.FluxSubscribeOn$SubscribeOnSubscriber.run(FluxSubscribeOn.java:194) ~[reactor-core-3.6.5.jar!/:3.6.5]
+	at reactor.core.scheduler.WorkerTask.call(WorkerTask.java:84) ~[reactor-core-3.6.5.jar!/:3.6.5]
+	at reactor.core.scheduler.WorkerTask.call(WorkerTask.java:37) ~[reactor-core-3.6.5.jar!/:3.6.5]
+	at java.base/java.util.concurrent.FutureTask.run(FutureTask.java:317) ~[na:na]
+	at java.base/java.util.concurrent.ScheduledThreadPoolExecutor$ScheduledFutureTask.run(ScheduledThreadPoolExecutor.java:304) ~[na:na]
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1144) ~[na:na]
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:642) ~[na:na]
+	at java.base/java.lang.Thread.run(Thread.java:1583) ~[na:na]
+
+2026-11-01T23:11:36.414+08:00  INFO 61976 --- [skill-gateway] [or-localhost-63] com.alibaba.nacos.common.remote.client   : [84a720e5-0acf-4954-87dd-52334d57a471] Receive server push request, request = NotifySubscriberRequest, requestId = 5
+2026-11-01T23:11:36.414+08:00  INFO 61976 --- [skill-gateway] [or-localhost-63] com.alibaba.nacos.common.remote.client   : [84a720e5-0acf-4954-87dd-52334d57a471] Ack server push request, request = NotifySubscriberRequest, requestId = 5
+2026-11-01T23:12:10.041+08:00  INFO 61976 --- [skill-gateway] [tor-http-nio-19] c.s.gateway.filter.AuthGlobalFilter      : 从 query 参数取 token（长连接路径）: GET /service/consult/sse
+2026-11-01T23:13:09.922+08:00  INFO 61976 --- [skill-gateway] [tor-http-nio-13] c.s.gateway.filter.AuthGlobalFilter      : 从 query 参数取 token（长连接路径）: GET /service/consult/sse
+2026-11-01T23:14:06.415+08:00  INFO 61976 --- [skill-gateway] [ctor-http-nio-4] c.s.gateway.filter.AuthGlobalFilter      : 从 query 参数取 token（长连接路径）: GET /service/consult/sse
+2026-11-01T23:14:21.555+08:00  INFO 61976 --- [skill-gateway] [tor-http-nio-11] c.s.gateway.filter.AuthGlobalFilter      : 从 query 参数取 token（长连接路径）: GET /service/consult/sse
+2026-11-01T23:14:34.179+08:00  INFO 61976 --- [skill-gateway] [oundedElastic-4] com.alibaba.nacos.client.naming          : [SUBSCRIBE-SERVICE] service:skill-pay, group:DEFAULT_GROUP, clusters: 
+2026-11-01T23:14:34.179+08:00  INFO 61976 --- [skill-gateway] [oundedElastic-4] com.alibaba.nacos.client.naming          : [GRPC-SUBSCRIBE] service:skill-pay, group:DEFAULT_GROUP, cluster: 
+2026-11-01T23:14:34.184+08:00  INFO 61976 --- [skill-gateway] [oundedElastic-4] com.alibaba.nacos.client.naming          : init new ips(1) service: DEFAULT_GROUP@@skill-pay -> [{"ip":"127.0.0.1","port":8085,"weight":1.0,"healthy":true,"enabled":true,"ephemeral":true,"clusterName":"DEFAULT","serviceName":"DEFAULT_GROUP@@skill-pay","metadata":{"preserved.register.source":"SPRING_CLOUD"},"ipDeleteTimeout":30000,"instanceHeartBeatInterval":5000,"instanceHeartBeatTimeOut":15000}]
+2026-11-01T23:14:34.184+08:00  INFO 61976 --- [skill-gateway] [oundedElastic-4] com.alibaba.nacos.client.naming          : current ips:(1) service: DEFAULT_GROUP@@skill-pay -> [{"ip":"127.0.0.1","port":8085,"weight":1.0,"healthy":true,"enabled":true,"ephemeral":true,"clusterName":"DEFAULT","serviceName":"DEFAULT_GROUP@@skill-pay","metadata":{"preserved.register.source":"SPRING_CLOUD"},"ipDeleteTimeout":30000,"instanceHeartBeatInterval":5000,"instanceHeartBeatTimeOut":15000}]
+2026-11-01T23:14:34.186+08:00 ERROR 61976 --- [skill-gateway] [oundedElastic-4] com.alibaba.nacos.client.naming          : [NA] failed to write cache for dom:skill-pay
+
+java.io.IOException: file not exist
+	at com.alibaba.nacos.client.utils.ConcurrentDiskUtil.writeFileContent(ConcurrentDiskUtil.java:121) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.client.naming.cache.DiskCache.write(DiskCache.java:73) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.client.naming.cache.ServiceInfoHolder.processServiceInfo(ServiceInfoHolder.java:151) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.client.naming.remote.NamingClientProxyDelegate.subscribe(NamingClientProxyDelegate.java:172) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.client.naming.NacosNamingService.getServiceInfoBySubscribe(NacosNamingService.java:330) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.client.naming.NacosNamingService.getServiceInfo(NacosNamingService.java:351) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.client.naming.NacosNamingService.selectInstances(NacosNamingService.java:299) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.client.naming.NacosNamingService.selectInstances(NacosNamingService.java:275) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.client.naming.NacosNamingService.selectInstances(NacosNamingService.java:263) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.cloud.nacos.discovery.NacosServiceDiscovery.getInstances(NacosServiceDiscovery.java:58) ~[spring-cloud-starter-alibaba-nacos-discovery-2023.0.1.0.jar!/:2023.0.1.0]
+	at com.alibaba.cloud.nacos.discovery.reactive.NacosReactiveDiscoveryClient.lambda$loadInstancesFromNacos$1(NacosReactiveDiscoveryClient.java:68) ~[spring-cloud-starter-alibaba-nacos-discovery-2023.0.1.0.jar!/:2023.0.1.0]
+	at reactor.core.publisher.FluxFlatMap.trySubscribeScalarMap(FluxFlatMap.java:153) ~[reactor-core-3.6.5.jar!/:3.6.5]
+	at reactor.core.publisher.MonoFlatMapMany.subscribeOrReturn(MonoFlatMapMany.java:49) ~[reactor-core-3.6.5.jar!/:3.6.5]
+	at reactor.core.publisher.FluxFromMonoOperator.subscribe(FluxFromMonoOperator.java:77) ~[reactor-core-3.6.5.jar!/:3.6.5]
+	at reactor.core.publisher.FluxSubscribeOn$SubscribeOnSubscriber.run(FluxSubscribeOn.java:194) ~[reactor-core-3.6.5.jar!/:3.6.5]
+	at reactor.core.scheduler.WorkerTask.call(WorkerTask.java:84) ~[reactor-core-3.6.5.jar!/:3.6.5]
+	at reactor.core.scheduler.WorkerTask.call(WorkerTask.java:37) ~[reactor-core-3.6.5.jar!/:3.6.5]
+	at java.base/java.util.concurrent.FutureTask.run(FutureTask.java:317) ~[na:na]
+	at java.base/java.util.concurrent.ScheduledThreadPoolExecutor$ScheduledFutureTask.run(ScheduledThreadPoolExecutor.java:304) ~[na:na]
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1144) ~[na:na]
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:642) ~[na:na]
+	at java.base/java.lang.Thread.run(Thread.java:1583) ~[na:na]
+
+2026-11-01T23:14:34.726+08:00  INFO 61976 --- [skill-gateway] [r-localhost-101] com.alibaba.nacos.common.remote.client   : [84a720e5-0acf-4954-87dd-52334d57a471] Receive server push request, request = NotifySubscriberRequest, requestId = 6
+2026-11-01T23:14:34.726+08:00  INFO 61976 --- [skill-gateway] [r-localhost-101] com.alibaba.nacos.common.remote.client   : [84a720e5-0acf-4954-87dd-52334d57a471] Ack server push request, request = NotifySubscriberRequest, requestId = 6
+2026-11-01T23:21:07.414+08:00 ERROR 61976 --- [skill-gateway] [tor-http-nio-11] o.s.w.s.adapter.HttpWebHandlerAdapter    : [f4b38399-171] Error [reactor.netty.http.client.PrematureCloseException: Connection prematurely closed DURING response] for HTTP GET "/service/consult/sse?token=eyJhbGciOiJIUzUxMiJ9.eyJzdWIiOiI1IiwidXNlcm5hbWUiOiJ6ZHMiLCJpc3MiOiJza2lsbC1oZWxwZXIiLCJpYXQiOjE3OTM1NDYwNDYsImV4cCI6MTc5MzU1MzI0Nn0.033-nV4PDPgFZd5q2yj3YugB5HXOf27s0GVWXPwIUmgo0MWK0dGbBY9cKpbUlJ1Pyi6SfWtNqBx1GcWYA5R0cA", but ServerHttpResponse already committed (200 OK)
+2026-11-01T23:21:07.415+08:00 ERROR 61976 --- [skill-gateway] [tor-http-nio-11] r.n.http.server.HttpServerOperations     : [f4b38399-1, L:/127.0.0.1:8080 - R:/127.0.0.1:61369] Error finishing response. Closing connection
+
+reactor.netty.http.client.PrematureCloseException: Connection prematurely closed DURING response
+	Suppressed: reactor.core.publisher.FluxOnAssembly$OnAssemblyException: 
+Error has been observed at the following site(s):
+	*__checkpoint ⇢ org.springframework.cloud.gateway.filter.WeightCalculatorWebFilter [DefaultWebFilterChain]
+	*__checkpoint ⇢ HTTP GET "/service/consult/sse?token=eyJhbGciOiJIUzUxMiJ9.eyJzdWIiOiI1IiwidXNlcm5hbWUiOiJ6ZHMiLCJpc3MiOiJza2lsbC1oZWxwZXIiLCJpYXQiOjE3OTM1NDYwNDYsImV4cCI6MTc5MzU1MzI0Nn0.033-nV4PDPgFZd5q2yj3YugB5HXOf27s0GVWXPwIUmgo0MWK0dGbBY9cKpbUlJ1Pyi6SfWtNqBx1GcWYA5R0cA" [ExceptionHandlingWebHandler]
+Original Stack Trace:
+
+2026-11-01T23:21:08.144+08:00  INFO 61976 --- [skill-gateway] [r-localhost-196] com.alibaba.nacos.common.remote.client   : [84a720e5-0acf-4954-87dd-52334d57a471] Receive server push request, request = NotifySubscriberRequest, requestId = 8
+2026-11-01T23:21:08.145+08:00  INFO 61976 --- [skill-gateway] [r-localhost-196] com.alibaba.nacos.client.naming          : removed ips(1) service: DEFAULT_GROUP@@skill-service -> [{"ip":"127.0.0.1","port":8082,"weight":1.0,"healthy":true,"enabled":true,"ephemeral":true,"clusterName":"DEFAULT","serviceName":"DEFAULT_GROUP@@skill-service","metadata":{"preserved.register.source":"SPRING_CLOUD"},"ipDeleteTimeout":30000,"instanceHeartBeatInterval":5000,"instanceHeartBeatTimeOut":15000}]
+2026-11-01T23:21:08.145+08:00  INFO 61976 --- [skill-gateway] [r-localhost-196] com.alibaba.nacos.client.naming          : current ips:(0) service: DEFAULT_GROUP@@skill-service -> []
+2026-11-01T23:21:08.146+08:00 ERROR 61976 --- [skill-gateway] [r-localhost-196] com.alibaba.nacos.client.naming          : [NA] failed to write cache for dom:skill-service
+
+java.io.IOException: file not exist
+	at com.alibaba.nacos.client.utils.ConcurrentDiskUtil.writeFileContent(ConcurrentDiskUtil.java:121) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.client.naming.cache.DiskCache.write(DiskCache.java:73) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.client.naming.cache.ServiceInfoHolder.processServiceInfo(ServiceInfoHolder.java:151) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.client.naming.remote.gprc.NamingPushRequestHandler.requestReply(NamingPushRequestHandler.java:44) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.common.remote.client.RpcClient.handleServerRequest(RpcClient.java:823) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.common.remote.client.grpc.GrpcClient.access$200(GrpcClient.java:80) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.common.remote.client.grpc.GrpcClient$1.onNext(GrpcClient.java:279) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.common.remote.client.grpc.GrpcClient$1.onNext(GrpcClient.java:261) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.shaded.io.grpc.stub.ClientCalls$StreamObserverToCallListenerAdapter.onMessage(ClientCalls.java:478) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.shaded.io.grpc.internal.ClientCallImpl$ClientStreamListenerImpl$1MessagesAvailable.runInternal(ClientCallImpl.java:660) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.shaded.io.grpc.internal.ClientCallImpl$ClientStreamListenerImpl$1MessagesAvailable.runInContext(ClientCallImpl.java:647) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.shaded.io.grpc.internal.ContextRunnable.run(ContextRunnable.java:37) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.shaded.io.grpc.internal.SerializingExecutor.run(SerializingExecutor.java:133) ~[nacos-client-2.3.2.jar!/:na]
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1144) ~[na:na]
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:642) ~[na:na]
+	at java.base/java.lang.Thread.run(Thread.java:1583) ~[na:na]
+
+2026-11-01T23:21:08.147+08:00  INFO 61976 --- [skill-gateway] [r-localhost-196] com.alibaba.nacos.common.remote.client   : [84a720e5-0acf-4954-87dd-52334d57a471] Ack server push request, request = NotifySubscriberRequest, requestId = 8
+2026-11-01T23:21:08.362+08:00  INFO 61976 --- [skill-gateway] [r-localhost-197] com.alibaba.nacos.common.remote.client   : [84a720e5-0acf-4954-87dd-52334d57a471] Receive server push request, request = NotifySubscriberRequest, requestId = 9
+2026-11-01T23:21:08.363+08:00  INFO 61976 --- [skill-gateway] [r-localhost-197] com.alibaba.nacos.client.naming          : removed ips(1) service: DEFAULT_GROUP@@skill-user -> [{"ip":"127.0.0.1","port":8081,"weight":1.0,"healthy":true,"enabled":true,"ephemeral":true,"clusterName":"DEFAULT","serviceName":"DEFAULT_GROUP@@skill-user","metadata":{"preserved.register.source":"SPRING_CLOUD"},"ipDeleteTimeout":30000,"instanceHeartBeatInterval":5000,"instanceHeartBeatTimeOut":15000}]
+2026-11-01T23:21:08.363+08:00  INFO 61976 --- [skill-gateway] [r-localhost-197] com.alibaba.nacos.client.naming          : current ips:(0) service: DEFAULT_GROUP@@skill-user -> []
+2026-11-01T23:21:08.364+08:00 ERROR 61976 --- [skill-gateway] [r-localhost-197] com.alibaba.nacos.client.naming          : [NA] failed to write cache for dom:skill-user
+
+java.io.IOException: file not exist
+	at com.alibaba.nacos.client.utils.ConcurrentDiskUtil.writeFileContent(ConcurrentDiskUtil.java:121) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.client.naming.cache.DiskCache.write(DiskCache.java:73) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.client.naming.cache.ServiceInfoHolder.processServiceInfo(ServiceInfoHolder.java:151) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.client.naming.remote.gprc.NamingPushRequestHandler.requestReply(NamingPushRequestHandler.java:44) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.common.remote.client.RpcClient.handleServerRequest(RpcClient.java:823) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.common.remote.client.grpc.GrpcClient.access$200(GrpcClient.java:80) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.common.remote.client.grpc.GrpcClient$1.onNext(GrpcClient.java:279) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.common.remote.client.grpc.GrpcClient$1.onNext(GrpcClient.java:261) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.shaded.io.grpc.stub.ClientCalls$StreamObserverToCallListenerAdapter.onMessage(ClientCalls.java:478) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.shaded.io.grpc.internal.ClientCallImpl$ClientStreamListenerImpl$1MessagesAvailable.runInternal(ClientCallImpl.java:660) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.shaded.io.grpc.internal.ClientCallImpl$ClientStreamListenerImpl$1MessagesAvailable.runInContext(ClientCallImpl.java:647) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.shaded.io.grpc.internal.ContextRunnable.run(ContextRunnable.java:37) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.shaded.io.grpc.internal.SerializingExecutor.run(SerializingExecutor.java:133) ~[nacos-client-2.3.2.jar!/:na]
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1144) ~[na:na]
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:642) ~[na:na]
+	at java.base/java.lang.Thread.run(Thread.java:1583) ~[na:na]
+
+2026-11-01T23:21:08.364+08:00  INFO 61976 --- [skill-gateway] [r-localhost-197] com.alibaba.nacos.common.remote.client   : [84a720e5-0acf-4954-87dd-52334d57a471] Ack server push request, request = NotifySubscriberRequest, requestId = 9
+2026-11-01T23:21:08.578+08:00  INFO 61976 --- [skill-gateway] [r-localhost-198] com.alibaba.nacos.common.remote.client   : [84a720e5-0acf-4954-87dd-52334d57a471] Receive server push request, request = NotifySubscriberRequest, requestId = 10
+2026-11-01T23:21:08.578+08:00  INFO 61976 --- [skill-gateway] [r-localhost-198] com.alibaba.nacos.client.naming          : removed ips(1) service: DEFAULT_GROUP@@skill-pay -> [{"ip":"127.0.0.1","port":8085,"weight":1.0,"healthy":true,"enabled":true,"ephemeral":true,"clusterName":"DEFAULT","serviceName":"DEFAULT_GROUP@@skill-pay","metadata":{"preserved.register.source":"SPRING_CLOUD"},"ipDeleteTimeout":30000,"instanceHeartBeatInterval":5000,"instanceHeartBeatTimeOut":15000}]
+2026-11-01T23:21:08.578+08:00  INFO 61976 --- [skill-gateway] [r-localhost-198] com.alibaba.nacos.client.naming          : current ips:(0) service: DEFAULT_GROUP@@skill-pay -> []
+2026-11-01T23:21:08.579+08:00 ERROR 61976 --- [skill-gateway] [r-localhost-198] com.alibaba.nacos.client.naming          : [NA] failed to write cache for dom:skill-pay
+
+java.io.IOException: file not exist
+	at com.alibaba.nacos.client.utils.ConcurrentDiskUtil.writeFileContent(ConcurrentDiskUtil.java:121) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.client.naming.cache.DiskCache.write(DiskCache.java:73) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.client.naming.cache.ServiceInfoHolder.processServiceInfo(ServiceInfoHolder.java:151) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.client.naming.remote.gprc.NamingPushRequestHandler.requestReply(NamingPushRequestHandler.java:44) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.common.remote.client.RpcClient.handleServerRequest(RpcClient.java:823) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.common.remote.client.grpc.GrpcClient.access$200(GrpcClient.java:80) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.common.remote.client.grpc.GrpcClient$1.onNext(GrpcClient.java:279) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.common.remote.client.grpc.GrpcClient$1.onNext(GrpcClient.java:261) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.shaded.io.grpc.stub.ClientCalls$StreamObserverToCallListenerAdapter.onMessage(ClientCalls.java:478) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.shaded.io.grpc.internal.ClientCallImpl$ClientStreamListenerImpl$1MessagesAvailable.runInternal(ClientCallImpl.java:660) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.shaded.io.grpc.internal.ClientCallImpl$ClientStreamListenerImpl$1MessagesAvailable.runInContext(ClientCallImpl.java:647) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.shaded.io.grpc.internal.ContextRunnable.run(ContextRunnable.java:37) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.shaded.io.grpc.internal.SerializingExecutor.run(SerializingExecutor.java:133) ~[nacos-client-2.3.2.jar!/:na]
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1144) ~[na:na]
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:642) ~[na:na]
+	at java.base/java.lang.Thread.run(Thread.java:1583) ~[na:na]
+
+2026-11-01T23:21:08.581+08:00  INFO 61976 --- [skill-gateway] [r-localhost-198] com.alibaba.nacos.common.remote.client   : [84a720e5-0acf-4954-87dd-52334d57a471] Ack server push request, request = NotifySubscriberRequest, requestId = 10
+2026-11-01T23:21:09.340+08:00  INFO 61976 --- [skill-gateway] [r-localhost-199] com.alibaba.nacos.common.remote.client   : [84a720e5-0acf-4954-87dd-52334d57a471] Receive server push request, request = NotifySubscriberRequest, requestId = 11
+2026-11-01T23:21:09.340+08:00  INFO 61976 --- [skill-gateway] [r-localhost-199] com.alibaba.nacos.client.naming          : removed ips(1) service: DEFAULT_GROUP@@skill-order -> [{"ip":"127.0.0.1","port":8083,"weight":1.0,"healthy":true,"enabled":true,"ephemeral":true,"clusterName":"DEFAULT","serviceName":"DEFAULT_GROUP@@skill-order","metadata":{"preserved.register.source":"SPRING_CLOUD"},"ipDeleteTimeout":30000,"instanceHeartBeatInterval":5000,"instanceHeartBeatTimeOut":15000}]
+2026-11-01T23:21:09.340+08:00  INFO 61976 --- [skill-gateway] [r-localhost-199] com.alibaba.nacos.client.naming          : current ips:(0) service: DEFAULT_GROUP@@skill-order -> []
+2026-11-01T23:21:09.342+08:00 ERROR 61976 --- [skill-gateway] [r-localhost-199] com.alibaba.nacos.client.naming          : [NA] failed to write cache for dom:skill-order
+
+java.io.IOException: file not exist
+	at com.alibaba.nacos.client.utils.ConcurrentDiskUtil.writeFileContent(ConcurrentDiskUtil.java:121) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.client.naming.cache.DiskCache.write(DiskCache.java:73) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.client.naming.cache.ServiceInfoHolder.processServiceInfo(ServiceInfoHolder.java:151) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.client.naming.remote.gprc.NamingPushRequestHandler.requestReply(NamingPushRequestHandler.java:44) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.common.remote.client.RpcClient.handleServerRequest(RpcClient.java:823) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.common.remote.client.grpc.GrpcClient.access$200(GrpcClient.java:80) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.common.remote.client.grpc.GrpcClient$1.onNext(GrpcClient.java:279) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.common.remote.client.grpc.GrpcClient$1.onNext(GrpcClient.java:261) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.shaded.io.grpc.stub.ClientCalls$StreamObserverToCallListenerAdapter.onMessage(ClientCalls.java:478) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.shaded.io.grpc.internal.ClientCallImpl$ClientStreamListenerImpl$1MessagesAvailable.runInternal(ClientCallImpl.java:660) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.shaded.io.grpc.internal.ClientCallImpl$ClientStreamListenerImpl$1MessagesAvailable.runInContext(ClientCallImpl.java:647) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.shaded.io.grpc.internal.ContextRunnable.run(ContextRunnable.java:37) ~[nacos-client-2.3.2.jar!/:na]
+	at com.alibaba.nacos.shaded.io.grpc.internal.SerializingExecutor.run(SerializingExecutor.java:133) ~[nacos-client-2.3.2.jar!/:na]
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1144) ~[na:na]
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:642) ~[na:na]
+	at java.base/java.lang.Thread.run(Thread.java:1583) ~[na:na]
+
+2026-11-01T23:21:09.342+08:00  INFO 61976 --- [skill-gateway] [r-localhost-199] com.alibaba.nacos.common.remote.client   : [84a720e5-0acf-4954-87dd-52334d57a471] Ack server push request, request = NotifySubscriberRequest, requestId = 11
+2026-11-01T23:21:14.562+08:00  WARN 61976 --- [skill-gateway] [oundedElastic-3] o.s.c.l.core.RoundRobinLoadBalancer      : No servers available for service: skill-service
+2026-11-01T23:21:14.562+08:00  WARN 61976 --- [skill-gateway] [oundedElastic-4] o.s.c.l.core.RoundRobinLoadBalancer      : No servers available for service: skill-user

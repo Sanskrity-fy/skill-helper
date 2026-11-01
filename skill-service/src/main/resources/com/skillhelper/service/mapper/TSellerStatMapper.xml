@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.skillhelper.service.mapper.TSellerStatMapper">
+
+    <!--
+      INSERT IGNORE：已经存在就什么都不做。
+      配合后面的 recomputeRating 使用 —— recompute 是 UPDATE，
+      统计行不存在时会静默影响 0 行，所以必须先保证行存在。
+    -->
+    <insert id="insertIfAbsent">
+        INSERT IGNORE INTO t_seller_stat
+            (seller_user_id, rating_avg, rating_count, order_count,
+             finish_count, finish_rate, income_total, update_time)
+        VALUES (#{sellerUserId}, 0.00, 0, 0, 0, 0.00, 0.00, NOW())
+    </insert>
+
+    <select id="selectById" resultType="com.skillhelper.service.entity.TSellerStat">
+        SELECT seller_user_id, rating_avg, rating_count, order_count,
+               finish_count, finish_rate, income_total, update_time
+        FROM t_seller_stat
+        WHERE seller_user_id = #{sellerUserId}
+    </select>
+
+    <select id="selectByIds" resultType="com.skillhelper.service.entity.TSellerStat">
+        SELECT seller_user_id, rating_avg, rating_count, order_count,
+               finish_count, finish_rate, income_total, update_time
+        FROM t_seller_stat
+        WHERE seller_user_id IN
+        <foreach collection="ids" item="sid" open="(" separator="," close=")">
+            #{sid}
+        </foreach>
+    </select>
+
+    <!--
+      评分重算。
+      过滤 status = 1 AND is_deleted = 0：屏蔽/删除的评价不能给服务商贡献分数。
+      这与 TSkillInfoMapper.recomputeRating 的口径必须完全一致，
+      否则会出现「技能页 4.8 分、服务商主页 4.6 分」这种自相矛盾。
+    -->
+    <update id="recomputeRating">
+        UPDATE t_seller_stat st
+        SET st.rating_count = (SELECT COUNT(*)
+                               FROM t_skill_comment c
+                               WHERE c.seller_user_id = st.seller_user_id
+                                 AND c.status = 1 AND c.is_deleted = 0),
+            st.rating_avg   = IFNULL((SELECT ROUND(AVG(c.score), 2)
+                                      FROM t_skill_comment c
+                                      WHERE c.seller_user_id = st.seller_user_id
+                                        AND c.status = 1 AND c.is_deleted = 0), 0.00),
+            st.update_time  = NOW()
+        WHERE st.seller_user_id = #{sellerUserId}
+    </update>
+
+    <!--
+      完成率换算。
+      order_count = 0 时直接给 0，避免除零。
+      ROUND(..., 2) 保留两位小数，前端直接拼 "%" 即可。
+    -->
+    <update id="recomputeFinishRate">
+        UPDATE t_seller_stat
+        SET finish_rate = CASE
+                              WHEN order_count = 0 THEN 0.00
+                              ELSE ROUND(finish_count * 100.0 / order_count, 2)
+                          END,
+            update_time = NOW()
+        WHERE seller_user_id = #{sellerUserId}
+    </update>
+
+    <!--
+      订单侧回写。
+      GREATEST(...,0) 兜住负数：并发下万一多减一次，最差归零，
+      不会出现 order_count = -1 这种一眼就知道坏了的脏值。
+      income_total 同理。
+    -->
+    <update id="incrOrderStat">
+        UPDATE t_seller_stat
+        SET order_count  = GREATEST(order_count + #{orderDelta}, 0),
+            finish_count = GREATEST(finish_count + #{finishDelta}, 0),
+            income_total = GREATEST(income_total + #{incomeDelta}, 0.00),
+            update_time  = NOW()
+        WHERE seller_user_id = #{sellerUserId}
+    </update>
+</mapper>
