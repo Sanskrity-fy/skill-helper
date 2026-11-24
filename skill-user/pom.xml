@@ -12,6 +12,48 @@
     <modelVersion>4.0.0</modelVersion>
     <artifactId>skill-user</artifactId>
 
+    <!--
+      ================= 依赖版本覆盖（必须放在 dependencies 之前） =================
+
+      org.apache.groovy:groovy —— 覆盖成 xxl-job-core 3.4.1 自己声明的 5.0.5。
+
+      为什么要覆盖：
+        xxl-job-core 传递引入了 groovy，而 Spring Boot 3.2.5 的 BOM 把 groovy 版本
+        钉在 4.0.21。本地 maven 仓库里根本没有 4.0.21，离线构建直接报
+        「Cannot access alimaven ... in offline mode」。
+        同时 xxl-job 3.4.1 是按 groovy 5.0.5 编译的，用 4.x 有二进制不兼容风险，
+        所以覆盖版本取 5.0.5（与调度中心构建时用的版本严格一致）。
+
+      为什么不能改成 exclude（这个坑必须写清楚，否则以后还会有人去试）：
+        直觉上「我们只用 BEAN 模式，不用 GLUE 动态脚本，把 groovy 排掉就行」——
+        实测不成立。反编译 XxlJobSpringExecutor（2.x 与 3.x 都一样）可以看到：
+
+            public void afterSingletonsInstantiated() {
+                ...
+                GlueFactory.refreshInstance(1);   // 就在这里，与方法体同一层
+                super.start();
+            }
+
+        而 GlueFactory 的字段类型和构造器里都是 groovy.lang.GroovyClassLoader，
+        XxlJobExecutor / JobThread 虽然不直接引用它，
+        但执行器只要启动就必然走到 refreshInstance，进而初始化 GlueFactory。
+        所以 groovy 是**运行期硬依赖**，exclude 之后的表现是
+        启动时 NoClassDefFoundError: groovy/lang/GroovyClassLoader，
+        而且报错位置在执行器初始化阶段，很容易被误判成网络/注册问题。
+
+      覆盖成本：groovy 5.0.5 体积较大且没有任何编译期传递依赖，
+        对毕设项目可以忽略。
+    -->
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>org.apache.groovy</groupId>
+                <artifactId>groovy</artifactId>
+                <version>5.0.5</version>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
     <dependencies>
         <!--依赖公共模块，父工程已托管版本，不再写version-->
         <dependency>
@@ -53,9 +95,53 @@
             <groupId>org.springframework.cloud</groupId>
             <artifactId>spring-cloud-starter-openfeign</artifactId>
         </dependency>
+
+        <!--
+          负载均衡：Feign 客户端没配 url 时（走 Nacos 服务发现）必须要有它，
+          否则启动期直接抛：
+            IllegalStateException: No Feign Client for loadBalancing defined.
+            Did you forget to include spring-cloud-starter-loadbalancer?
+
+          【为什么这个依赖是本项目里最后才补上的】
+            skill-user 之前虽然开了 @EnableFeignClients，但一个 @FeignClient 接口都没有
+            （它一直是「被别人调用」的一方），所以缺这个依赖也一直没暴露。
+            统计采集任务给 skill-user 加了两个客户端（OrderStatClient / SkillStatClient，
+            url 留空走 Nacos），这个隐患才立刻变成启动失败 —— 而且报错发生在
+            statDailyServiceImpl 注入阶段，很容易被误读成「统计代码写错了」。
+            实际上统计代码没问题，是模块缺少负载均衡实现。
+
+          与 skill-order / skill-service / skill-pay / skill-gateway 保持同一套依赖。
+        -->
+        <dependency>
+            <groupId>org.springframework.cloud</groupId>
+            <artifactId>spring-cloud-starter-loadbalancer</artifactId>
+        </dependency>
         <dependency>
             <groupId>org.springframework.security</groupId>
             <artifactId>spring-security-crypto</artifactId>
+        </dependency>
+        <!--
+          XXL-JOB 执行器客户端（日统计采集任务）。
+
+          版本必须与调度中心 xxl-job-admin 完全一致（本项目统一 3.4.1-SNAPSHOT），
+          这个 3.4.1-SNAPSHOT 由本机 D:\Computer_Science\xxl-job\xxl-job-master 源码
+          用 `mvn install -pl xxl-job-core -P !release` 装进本地仓库，
+          admin 也是同一份源码打出来的 jar —— 两边同源，协议必然对齐。
+          否则执行器注册和回调的协议不兼容，表现为调度中心里「执行器一直在上线中」，
+          或者任务触发后一直没有执行日志 —— 这类问题很难从业务日志上看出来。
+
+          xxl-job-core 自己声明了 netty-codec-http / gson 的版本，
+          但本工程 import 了 spring-boot-dependencies BOM，BOM 的版本管理优先级更高，
+          实际生效的是 Spring Boot 3.2.5 锁定的版本（与其它模块保持一致，不会冲突）。
+          它还会带一个 groovy（GLUE 动态脚本模式用）。注意：**不能 exclude** ——
+          XxlJobSpringExecutor 在启动时就会调 GlueFactory.refreshInstance()，
+          而 GlueFactory 构造器里 new 了 GroovyClassLoader，属于运行期硬依赖。
+          本项目把 groovy 版本覆盖成 xxl-job 3.4.1 声明的 5.0.5，原因见文件顶部的 dependencyManagement 注释。
+        -->
+        <dependency>
+            <groupId>com.xuxueli</groupId>
+            <artifactId>xxl-job-core</artifactId>
+            <version>3.4.1-SNAPSHOT</version>
         </dependency>
         <!--
           阿里云OSS SDK 已上提到 skill-common（含 OssUtil / OSS 客户端自动配置），

@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.skillhelper.order.mapper.StatMapper">
+
+    <!--
+      全站当日统计。
+      每块都是独立的 COUNT/SUM 子查询，没有 FROM 主表（MySQL 允许 SELECT 不含 FROM）。
+
+      为什么不用一条 LEFT JOIN 汇总：
+        t_order 和 t_order_item 的过滤条件不同（父单按 create_time/pay_time，
+        子单按 confirm_time + FINISHED），JOIN 起来会让子单被父单行数放大，
+        必须再加 DISTINCT 才不重复计数 —— 而 DISTINCT 一上，索引和内存都会被拖垮。
+        拆成 4 个标量子查询，每个都精确命中一根索引，是这里最省的选择：
+          order_count        -> order_db.t_order.idx_create_time
+          paid_order_count   -> order_db.t_order.idx_pay_time
+          finish_order_count -> order_db.t_order_item.idx_confirm_time
+          gmv                -> 同上（覆盖索引里带 subtotal 就够，回表很少）
+
+      is_deleted 一律显式过滤：t_order / t_order_item 没有 @TableLogic，
+      MyBatis-Plus 不会帮你加这个条件，漏掉就会把已删数据算进看板。
+    -->
+    <select id="selectOrderStatAll" resultType="com.skillhelper.common.stat.OrderStatVo">
+        SELECT 'ALL' AS dim_type,
+               0     AS dim_id,
+               (SELECT COUNT(*)
+                FROM t_order o
+                WHERE o.is_deleted = 0
+                  AND o.create_time &gt;= #{begin}
+                  AND o.create_time &lt; #{end})                                   AS order_count,
+               (SELECT COUNT(*)
+                FROM t_order o
+                WHERE o.is_deleted = 0
+                  AND o.pay_time &gt;= #{begin}
+                  AND o.pay_time &lt; #{end})                                       AS paid_order_count,
+               (SELECT COUNT(*)
+                FROM t_order_item i
+                WHERE i.is_deleted = 0
+                  AND i.fulfill_status = 'FINISHED'
+                  AND i.confirm_time &gt;= #{begin}
+                  AND i.confirm_time &lt; #{end})                                   AS finish_order_count,
+               (SELECT IFNULL(SUM(i.subtotal), 0)
+                FROM t_order_item i
+                WHERE i.is_deleted = 0
+                  AND i.fulfill_status = 'FINISHED'
+                  AND i.confirm_time &gt;= #{begin}
+                  AND i.confirm_time &lt; #{end})                                   AS gmv,
+               (SELECT COUNT(*)
+                FROM t_order o
+                WHERE o.is_deleted = 0)                                           AS total_order_count,
+               (SELECT IFNULL(SUM(i.subtotal), 0)
+                FROM t_order_item i
+                WHERE i.is_deleted = 0
+                  AND i.fulfill_status = 'FINISHED')                              AS total_gmv
+    </select>
+
+    <!--
+      按类目统计当日增量。
+      category_id 是下单时的快照列（optimize_v2 加的），所以这里完全不碰 skill_db。
+
+      paid_order_count：父单可以跨类目（一单多卖家 + 多技能），
+      按类目拆分支付数一定会重复计数，因此固定 0，只在 ALL 行统计。
+      total_*：同样固定 0，理由见 OrderStatVo 的类注释。
+
+      CAST(... AS SIGNED)：SUM(CASE WHEN ...) 在 MySQL 里返回 DECIMAL，
+      直接映射到 Integer 在部分驱动版本下会因精度转换报错，显式转一次更稳。
+    -->
+    <select id="selectOrderStatByCategory" resultType="com.skillhelper.common.stat.OrderStatVo">
+        SELECT 'CATEGORY'                                            AS dim_type,
+               i.category_id                                         AS dim_id,
+               COUNT(*)                                              AS order_count,
+               0                                                     AS paid_order_count,
+               CAST(SUM(CASE WHEN i.fulfill_status = 'FINISHED' THEN 1 ELSE 0 END) AS SIGNED)
+                                                                     AS finish_order_count,
+               IFNULL(SUM(CASE WHEN i.fulfill_status = 'FINISHED' THEN i.subtotal ELSE 0 END), 0)
+                                                                     AS gmv,
+               0                                                     AS total_order_count,
+               0                                                     AS total_gmv
+        FROM t_order_item i
+        WHERE i.is_deleted = 0
+          AND i.category_id IS NOT NULL
+          AND i.create_time &gt;= #{begin}
+          AND i.create_time &lt; #{end}
+        GROUP BY i.category_id
+        ORDER BY i.category_id
+    </select>
+
+</mapper>

@@ -1,0 +1,166 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.skillhelper.user.mapper.TStatDailyMapper">
+
+    <!-- ============================================================
+         幂等写入
+         ============================================================
+         用 VALUES(col) 而不是 MySQL 8.0.20+ 的 `AS new` 别名语法：
+         本项目开题报告写的是 MySQL 5.7+，VALUES() 在 5.7 / 8.0 全都能跑
+         （8.0.20 之后只是「不推荐」，仍可用），换成别名语法反而会在 5.7 上报语法错。
+         编译期兼容性优先于消除一条废弃告警。
+
+         注意所有指标列都要在 UPDATE 子句里重写一遍，
+         否则重跑当天任务时会出现「新算出来的 0 写不进去、旧的错误值留在库里」的死角
+         （ON DUPLICATE KEY UPDATE 只更新列出来的列）。
+         ============================================================ -->
+    <insert id="upsert" parameterType="com.skillhelper.user.entity.TStatDaily">
+        INSERT INTO t_stat_daily (stat_date, source_service, dim_type, dim_id,
+                                  new_user_count, new_provider_count, total_user_count, total_provider_count,
+                                  order_count, paid_order_count, finish_order_count,
+                                  gmv, total_order_count, total_gmv,
+                                  new_skill_count, on_sale_skill_count, total_skill_count,
+                                  collect_status, fail_reason,
+                                  create_time, update_time)
+        VALUES (#{statDate}, #{sourceService}, #{dimType}, #{dimId},
+                IFNULL(#{newUserCount}, 0), IFNULL(#{newProviderCount}, 0),
+                IFNULL(#{totalUserCount}, 0), IFNULL(#{totalProviderCount}, 0),
+                IFNULL(#{orderCount}, 0), IFNULL(#{paidOrderCount}, 0), IFNULL(#{finishOrderCount}, 0),
+                IFNULL(#{gmv}, 0), IFNULL(#{totalOrderCount}, 0), IFNULL(#{totalGmv}, 0),
+                IFNULL(#{newSkillCount}, 0), IFNULL(#{onSaleSkillCount}, 0), IFNULL(#{totalSkillCount}, 0),
+                IFNULL(#{collectStatus}, 1), #{failReason},
+                NOW(), NOW())
+        ON DUPLICATE KEY UPDATE
+            new_user_count       = VALUES(new_user_count),
+            new_provider_count   = VALUES(new_provider_count),
+            total_user_count     = VALUES(total_user_count),
+            total_provider_count = VALUES(total_provider_count),
+            order_count          = VALUES(order_count),
+            paid_order_count     = VALUES(paid_order_count),
+            finish_order_count   = VALUES(finish_order_count),
+            gmv                  = VALUES(gmv),
+            total_order_count    = VALUES(total_order_count),
+            total_gmv            = VALUES(total_gmv),
+            new_skill_count      = VALUES(new_skill_count),
+            on_sale_skill_count  = VALUES(on_sale_skill_count),
+            total_skill_count    = VALUES(total_skill_count),
+            collect_status       = VALUES(collect_status),
+            fail_reason          = VALUES(fail_reason),
+            update_time          = NOW()
+    </insert>
+
+    <!-- ============================================================
+         用户域统计
+         ============================================================
+         三个口径的说明：
+
+         new_user_count
+           当日注册的用户数。只看 create_time 区间，不看状态 ——
+           当天注册当天被禁用的人也算「新增」，否则日报会随时间被悄悄改写。
+
+         new_provider_count
+           当日「绑定上 provider 角色」的用户数，取 t_user_role.create_time。
+           注意不是「当日注册且是服务商」：老客户过几天升级成服务商很常见，
+           那天应该计入服务商新增。
+
+         total_*_count
+           截至当日的累计快照。用 COUNT 全表而不是「昨天累计 + 今日新增」，
+           原因是补数场景（跳过几天再跑）下累加会算错，而全表 COUNT 永远是对的。
+           t_user / t_user_role 都是小表，这点开销可以忽略。
+
+         关联查询显式加 r.is_deleted = 0 与 ur.is_deleted = 0：
+         角色被逻辑删除后，绑定关系仍留在 t_user_role 里，
+         不过滤会把「已删角色」下的用户算成服务商。
+         ============================================================ -->
+    <select id="selectUserStat" resultType="com.skillhelper.user.entity.TStatDaily">
+        SELECT (SELECT COUNT(*)
+                FROM t_user u
+                WHERE u.is_deleted = 0
+                  AND u.create_time &gt;= #{begin}
+                  AND u.create_time &lt; #{end})                                        AS new_user_count,
+               (SELECT COUNT(DISTINCT ur.user_id)
+                FROM t_user_role ur
+                         JOIN t_role r ON r.id = ur.role_id
+                WHERE ur.is_deleted = 0
+                  AND r.is_deleted = 0
+                  AND r.role_code = 'provider'
+                  AND ur.create_time &gt;= #{begin}
+                  AND ur.create_time &lt; #{end})                                     AS new_provider_count,
+               (SELECT COUNT(*)
+                FROM t_user u
+                WHERE u.is_deleted = 0)                                                AS total_user_count,
+               (SELECT COUNT(DISTINCT ur.user_id)
+                FROM t_user_role ur
+                         JOIN t_role r ON r.id = ur.role_id
+                WHERE ur.is_deleted = 0
+                  AND r.is_deleted = 0
+                  AND r.role_code = 'provider')                                        AS total_provider_count
+    </select>
+
+    <!-- ============================================================
+         每个来源最新一天的 ALL 行
+         ============================================================
+         用「分组取最大日期」而不是 ORDER BY stat_date DESC LIMIT 3：
+         后者在三个来源日期不一致时可能一条都取不到（或者取到三条同一来源的）。
+         ============================================================ -->
+    <select id="selectLatestAll" resultType="com.skillhelper.user.entity.TStatDaily">
+        SELECT t.*
+        FROM t_stat_daily t
+                 JOIN (SELECT source_service, MAX(stat_date) AS md
+                       FROM t_stat_daily
+                       WHERE dim_type = 'ALL'
+                       GROUP BY source_service) m
+                      ON m.source_service = t.source_service AND m.md = t.stat_date
+        WHERE t.dim_type = 'ALL'
+    </select>
+
+    <!-- ============================================================
+         趋势查询
+         ============================================================
+         日期区间用 stat_date BETWEEN #{begin} AND #{end}，
+         stat_date 是 DATE 类型，不存在时分秒边界问题，可以放心用 BETWEEN（闭区间）。
+
+         dimId 用 <if> 而不是 `dim_id = IFNULL(#{dimId}, dim_id)`：
+         后者虽然少一个分支，但会让优化器放弃 idx_source_dim_date 里 dim_id 那一段，
+         数据量一大就退化成「按日期范围扫全部类目行」。
+         ============================================================ -->
+    <select id="selectTrend" resultType="com.skillhelper.user.entity.TStatDaily">
+        SELECT stat_date, source_service, dim_type, dim_id,
+               new_user_count, new_provider_count, total_user_count, total_provider_count,
+               order_count, paid_order_count, finish_order_count,
+               gmv, total_order_count, total_gmv,
+               new_skill_count, on_sale_skill_count, total_skill_count,
+               collect_status
+        FROM t_stat_daily
+        WHERE source_service = #{source}
+          AND dim_type = #{dimType}
+          AND stat_date &gt;= #{begin}
+          AND stat_date &lt;= #{end}
+        <if test="dimId != null">
+            AND dim_id = #{dimId}
+        </if>
+        ORDER BY stat_date ASC, dim_id ASC
+    </select>
+
+    <!-- ============================================================
+         标记采集失败
+         ============================================================
+         只写 collect_status / fail_reason，绝不带上指标列 ——
+         这是「不要用 0 冒充没采到」这条原则在 SQL 层的落地。
+         stat_date 是 DATE 类型，直接传 LocalDate，不需要 DATE() 转换。
+
+         dim_type 固定 'ALL' / dim_id 固定 0：
+         采集失败是「整个来源这一天都没拿到」，不是某个类目单独失败，
+         所以只标记 ALL 行，类目行保持原样（它们本来就是上一次成功时写入的）。
+         ============================================================ -->
+    <insert id="markFailed">
+        INSERT INTO t_stat_daily (stat_date, source_service, dim_type, dim_id, collect_status, fail_reason)
+        VALUES (#{statDate}, #{sourceService}, 'ALL', 0, 2, #{failReason})
+        ON DUPLICATE KEY UPDATE
+            collect_status = 2,
+            fail_reason    = VALUES(fail_reason),
+            update_time    = NOW()
+    </insert>
+
+</mapper>

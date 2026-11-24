@@ -60,3 +60,49 @@ server:
   address: 127.0.0.1
   port: 8081
 
+
+# ============================================================================
+# 服务间调用地址（统计采集任务用）
+#
+# 留空 = 走 Nacos 服务发现；本地不想起 Nacos 时可以填直连地址，
+# 例如 order-service-url: http://127.0.0.1:8083、skill-service-url: http://127.0.0.1:8082。
+# 与 skill-order / skill-service 里同名的配置保持完全一致的语义。
+# ============================================================================
+skillhelper:
+  order-service-url:
+  skill-service-url:
+
+# ============================================================================
+# XXL-JOB 执行器配置（日统计采集任务）
+#
+# enabled 默认 false 是刻意的：
+#   执行器启动时会起内嵌 Netty 服务（9999）并向调度中心反复注册，
+#   调度中心没起时日志会一直刷「注册失败」，端口被占还会让服务起不来。
+#   所以只有真正跑统计的环境才打开它。
+#
+# 打开步骤：
+#   1) 按 scripts/xxl-job-deploy.md 部署并启动 xxl-job-admin（默认 http://127.0.0.1:8088/xxl-job-admin）；
+#   2) 把下面的 enabled 改成 true；
+#   3) 启动本服务，到调度中心「执行器管理」确认 skill-helper-stat-executor 已自动注册；
+#   4) 在「任务管理」新建 BEAN 模式任务，JobHandler 填 statDailyCollectHandler，
+#      cron 建议 0 0 1 * * ?（每天凌晨 1 点跑昨天），任务参数留空即可。
+#
+# accessToken 必须与调度中心 application.properties 里的 xxl.job.accessToken 完全一致，
+# 不一致时注册请求会被调度中心拒掉（通常只表现为「执行器不上线」，没有明确报错）。
+# ============================================================================
+xxl:
+  job:
+    enabled: true
+    admin:
+      addresses: http://127.0.0.1:8088/xxl-job-admin
+    access-token: default_token
+    executor:
+      appname: skill-helper-stat-executor
+      # 留空则由执行器用 ip:port 自动拼出注册地址
+      address:
+      # 调度中心回调执行器用的地址。同机部署填 127.0.0.1 即可；
+      # 若调度中心在另一台机器/容器里，这里必须填本机对调度中心可达的 IP。
+      ip: 127.0.0.1
+      port: 9999
+      logpath: ./logs/xxl-job/jobhandler
+      logretentiondays: 30

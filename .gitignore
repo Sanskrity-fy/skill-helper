@@ -47,6 +47,26 @@ deepseek-sessions.json.bak
 # 数据库迁移前的备份（含真实订单/地址数据，不进仓库）
 sql/backup_*.sql
 
+### 运行时日志与临时产物 ###
+# 为什么不写 *.log 一把梭：
+#   仓库里已经跟踪了几个根目录的日志（gw.log / mvn-package.log / run-gateway2.log），
+#   通配 *.log 虽然不会让它们「取消跟踪」（gitignore 对已跟踪文件无效），
+#   但会让「为什么这个 .log 能进库、那个不能」变得说不清。
+#   所以只忽略**按目录约定**产生的日志，规则边界清楚。
+
+# 1) 日志目录：各服务运行时会往里写，内容全是时间戳和堆栈，进库毫无价值
+#    - logs/                根目录（skill-pay 日志、调度中心 logs/xxl-job-admin/）
+#    - **/logs/             各模块自己的（skill-user/logs/xxl-job/jobhandler/ 等）
+/logs/
+**/logs/
+
+# 2) 根目录下手工重定向产生的日志（java xxx > gw.log 2>&1 这类写法）
+/*.log
+
+# 3) 进程号文件与临时输出（起停脚本写的，属于本机状态）
+*.pid
+nohup.out
+
 ### 前端 (Vite/Vue) ###
 # 依赖目录：几万个文件，进库会把仓库撑爆，且和别人的环境无关
 node_modules/

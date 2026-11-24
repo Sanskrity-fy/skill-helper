@@ -307,3 +307,17 @@ java.io.IOException: file not exist
 2026-11-01T23:21:09.342+08:00  INFO 61976 --- [skill-gateway] [r-localhost-199] com.alibaba.nacos.common.remote.client   : [84a720e5-0acf-4954-87dd-52334d57a471] Ack server push request, request = NotifySubscriberRequest, requestId = 11
 2026-11-01T23:21:14.562+08:00  WARN 61976 --- [skill-gateway] [oundedElastic-3] o.s.c.l.core.RoundRobinLoadBalancer      : No servers available for service: skill-service
 2026-11-01T23:21:14.562+08:00  WARN 61976 --- [skill-gateway] [oundedElastic-4] o.s.c.l.core.RoundRobinLoadBalancer      : No servers available for service: skill-user
+2026-11-01T23:22:14.531+08:00  WARN 61976 --- [skill-gateway] [oundedElastic-3] o.s.c.l.core.RoundRobinLoadBalancer      : No servers available for service: skill-user
+2026-11-01T23:22:14.531+08:00  WARN 61976 --- [skill-gateway] [oundedElastic-4] o.s.c.l.core.RoundRobinLoadBalancer      : No servers available for service: skill-service
+2026-11-01T23:23:14.528+08:00  WARN 61976 --- [skill-gateway] [oundedElastic-4] o.s.c.l.core.RoundRobinLoadBalancer      : No servers available for service: skill-user
+2026-11-01T23:23:14.530+08:00  WARN 61976 --- [skill-gateway] [oundedElastic-4] o.s.c.l.core.RoundRobinLoadBalancer      : No servers available for service: skill-service
+2026-11-01T23:24:14.528+08:00  WARN 61976 --- [skill-gateway] [oundedElastic-4] o.s.c.l.core.RoundRobinLoadBalancer      : No servers available for service: skill-user
+2026-11-01T23:24:14.532+08:00  WARN 61976 --- [skill-gateway] [oundedElastic-4] o.s.c.l.core.RoundRobinLoadBalancer      : No servers available for service: skill-service
+2026-11-01T23:24:22.114+08:00  WARN 61976 --- [skill-gateway] [oundedElastic-4] o.s.c.l.core.RoundRobinLoadBalancer      : No servers available for service: skill-user
+2026-11-01T23:24:22.115+08:00  WARN 61976 --- [skill-gateway] [oundedElastic-5] o.s.c.l.core.RoundRobinLoadBalancer      : No servers available for service: skill-service
+2026-11-01T23:24:24.086+08:00  WARN 61976 --- [skill-gateway] [oundedElastic-5] o.s.c.l.core.RoundRobinLoadBalancer      : No servers available for service: skill-user
+2026-11-01T23:24:24.439+08:00  WARN 61976 --- [skill-gateway] [oundedElastic-5] o.s.c.l.core.RoundRobinLoadBalancer      : No servers available for service: skill-service
+2026-11-01T23:24:24.441+08:00  WARN 61976 --- [skill-gateway] [oundedElastic-5] o.s.c.l.core.RoundRobinLoadBalancer      : No servers available for service: skill-user
+2026-11-01T23:24:24.444+08:00  WARN 61976 --- [skill-gateway] [oundedElastic-5] o.s.c.l.core.RoundRobinLoadBalancer      : No servers available for service: skill-service
+2026-11-01T23:24:25.076+08:00  WARN 61976 --- [skill-gateway] [oundedElastic-5] o.s.c.l.core.RoundRobinLoadBalancer      : No servers available for service: skill-user
+2026-11-01T23:24:25.376+08:00  WARN 61976 --- [skill-gateway] [oundedElastic-5] o.s.c.l.core.RoundRobinLoadBalancer      : No servers available for service: skill-user

@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.skillhelper.service.mapper.StatMapper">
+
+    <!--
+      全站当日技能统计。
+
+      关键点：on_sale_skill_count 的判定条件必须和市场查询**完全一致**
+      （见 TSkillInfoMapper.xml 的 marketWhere）：
+          s.status = 1 AND c.status = 1 AND c.is_deleted = 0
+      少任何一个条件，看板上的「上架技能数」就会大于市场实际能搜到的数量，
+      运营看到两个数对不上会直接质疑数据准确性。
+
+      这里用 LEFT JOIN 而不是 JOIN：被禁用类目下的技能行仍然要参与
+      total_skill_count / new_skill_count 的统计（技能本身还在库里），
+      只是不计入 on_sale_skill_count。用 JOIN 会把这部分技能整行丢掉。
+    -->
+    <select id="selectSkillStatAll" resultType="com.skillhelper.common.stat.SkillStatVo">
+        SELECT 'ALL'                                                                    AS dim_type,
+               0                                                                        AS dim_id,
+               CAST(SUM(CASE
+                            WHEN s.create_time &gt;= #{begin} AND s.create_time &lt; #{end}
+                                THEN 1 ELSE 0 END) AS SIGNED)                           AS new_skill_count,
+               CAST(SUM(CASE
+                            WHEN s.status = 1 AND c.status = 1 AND c.is_deleted = 0
+                                THEN 1 ELSE 0 END) AS SIGNED)                           AS on_sale_skill_count,
+               COUNT(*)                                                                 AS total_skill_count
+        FROM t_skill_info s
+                 LEFT JOIN t_skill_category c ON c.id = s.category_id
+        WHERE s.is_deleted = 0
+    </select>
+
+    <!--
+      按类目统计。同样用 LEFT JOIN + 条件聚合，
+      这样一个类目行里同时给出「当日新增」「当前在架」「累计总数」三个数。
+
+      category_id 为空的技能（理论上不该有，发布时必填）跳过：
+      维度行必须有确定的 dim_id，否则唯一键 uk_date_source_dim 会撞在 dim_id=0 上。
+    -->
+    <select id="selectSkillStatByCategory" resultType="com.skillhelper.common.stat.SkillStatVo">
+        SELECT 'CATEGORY'                                                               AS dim_type,
+               s.category_id                                                            AS dim_id,
+               CAST(SUM(CASE
+                            WHEN s.create_time &gt;= #{begin} AND s.create_time &lt; #{end}
+                                THEN 1 ELSE 0 END) AS SIGNED)                           AS new_skill_count,
+               CAST(SUM(CASE
+                            WHEN s.status = 1 AND c.status = 1 AND c.is_deleted = 0
+                                THEN 1 ELSE 0 END) AS SIGNED)                           AS on_sale_skill_count,
+               COUNT(*)                                                                 AS total_skill_count
+        FROM t_skill_info s
+                 LEFT JOIN t_skill_category c ON c.id = s.category_id
+        WHERE s.is_deleted = 0
+          AND s.category_id IS NOT NULL
+        GROUP BY s.category_id
+        ORDER BY s.category_id
+    </select>
+
+</mapper>
