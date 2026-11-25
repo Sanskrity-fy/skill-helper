@@ -119,6 +119,32 @@ h4 {
   flex-direction: column;
   gap: 4px;
   flex: 1;
+  /*
+   * min-height: 0 + overflow-y: auto 是必须的。
+   *
+   * flex 子项默认 min-height: auto（不能小于内容高度），所以只写 overflow-y:auto
+   * 是没用的：菜单项一多，.nav 会先把 .sidebar 撑破，而不是自己滚动。
+   * 表现就是「菜单最后的几项（以及原来放在底部的退出登录）看不见、也滚不到」。
+   * 加上 min-height:0 之后 .nav 才真正被限制在剩余空间里，内部滚动生效。
+   */
+  min-height: 0;
+  overflow-y: auto;
+  /* 让滚动条不占位，避免菜单文字左右跳动 */
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
+}
+
+.nav::-webkit-scrollbar {
+  width: 6px;
+}
+
+.nav::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.18);
+  border-radius: 3px;
+}
+
+.nav::-webkit-scrollbar-track {
+  background: transparent;
 }
 
 .nav__item {

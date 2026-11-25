@@ -8,8 +8,13 @@ import com.skillhelper.common.exception.BizException;
 import com.skillhelper.common.oss.OssUtil;
 import com.skillhelper.common.result.ResultCode;
 import com.skillhelper.user.auth.DbPermissionProvider;
+import com.skillhelper.user.dto.ChangePasswordDto;
 import com.skillhelper.user.dto.LoginDto;
 import com.skillhelper.user.dto.RegisterDto;
+import com.skillhelper.user.dto.ResetPasswordDto;
+import com.skillhelper.user.dto.ResetPasswordVerifyDto;
+import com.skillhelper.user.dto.UpdateProfileDto;
+import com.skillhelper.user.service.CaptchaService;
 import com.skillhelper.user.entity.TRole;
 import com.skillhelper.user.entity.TUser;
 import com.skillhelper.user.entity.TUserRole;
@@ -22,16 +27,21 @@ import com.skillhelper.user.vo.PageVo;
 import com.skillhelper.user.vo.TRoleVo;
 import com.skillhelper.user.vo.TUserAdminVo;
 import jakarta.annotation.Resource;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
+import java.util.UUID;
 
 /**
  * @author FY
@@ -70,6 +80,24 @@ public class TUserServiceImpl extends ServiceImpl<TUserMapper, TUser> implements
     private JwtUtil jwtUtil;
     @Resource
     private DbPermissionProvider permissionProvider;
+    @Resource
+    private CaptchaService captchaService;
+
+    /**
+     * Redis 用 ObjectProvider 注入，与 DbPermissionProvider / CaptchaServiceImpl 保持一致：
+     * 拿不到 bean 时不启动失败，而是在用到的地方显式判断并给出可读的报错。
+     *
+     * 这里必须用 @Autowired 而不是 @Resource：ObjectProvider 是 Spring 的可解析依赖类型，
+     * @Resource 的「先按名字找」语义在这里没有意义。
+     */
+    @Autowired
+    private ObjectProvider<StringRedisTemplate> redisProvider;
+
+    /** 密码找回凭证的 Redis key 前缀（独立命名空间，方便单独清理） */
+    private static final String KEY_PWD_RESET = "pwdreset:";
+
+    /** 重置凭证有效期 10 分钟：够走完「填新密码」这一步，又不给凭证太长的可复用窗口 */
+    private static final Duration PWD_RESET_TTL = Duration.ofMinutes(10);
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -107,15 +135,34 @@ public class TUserServiceImpl extends ServiceImpl<TUserMapper, TUser> implements
                     "自助注册只能选择客户或卖家角色，管理员请由管理端分配");
         }
 
-        // 2. Lambda 校验手机号是否已注册
-        long phoneCount = this.lambdaQuery()
-                .eq(TUser::getPhone, dto.getPhone())
-                .count();
-        if (phoneCount > 0) {
-            throw new BizException(ResultCode.PHONE_REGISTERED);
+        // 2. 联系方式：手机号 / 邮箱至少填一个（任务书「支持手机号或邮箱注册」）
+        String phone = normalize(dto.getPhone());
+        String email = normalize(dto.getEmail());
+        if (phone == null && email == null) {
+            throw new BizException(ResultCode.CONTACT_REQUIRED);
         }
 
-        // 3. Lambda 校验账号是否已存在
+        // 3. 手机号唯一（非空才校验：唯一索引对 NULL 不生效，多个用户都可以不填手机号）
+        if (phone != null) {
+            long phoneCount = this.lambdaQuery()
+                    .eq(TUser::getPhone, phone)
+                    .count();
+            if (phoneCount > 0) {
+                throw new BizException(ResultCode.PHONE_REGISTERED);
+            }
+        }
+
+        // 4. 邮箱唯一
+        if (email != null) {
+            boolean emailExists = this.lambdaQuery()
+                    .eq(TUser::getEmail, email)
+                    .exists();
+            if (emailExists) {
+                throw new BizException(ResultCode.EMAIL_REGISTERED);
+            }
+        }
+
+        // 5. Lambda 校验账号是否已存在
         boolean usernameExists = this.lambdaQuery()
                 .eq(TUser::getUsername, dto.getUsername())
                 .exists();
@@ -123,12 +170,13 @@ public class TUserServiceImpl extends ServiceImpl<TUserMapper, TUser> implements
             throw new BizException(ResultCode.USERNAME_EXISTS);
         }
 
-        // 4. 组装实体
+        // 6. 组装实体
         TUser user = new TUser();
         user.setUsername(dto.getUsername());
         // BCrypt 加密后入库
         user.setPassword(PASSWORD_ENCODER.encode(dto.getPassword()));
-        user.setPhone(dto.getPhone());
+        user.setPhone(phone);
+        user.setEmail(email);
         user.setStatus(1);
         user.setIsDeleted(0);
         user.setCreateTime(LocalDateTime.now());
@@ -183,6 +231,11 @@ public class TUserServiceImpl extends ServiceImpl<TUserMapper, TUser> implements
 
     @Override
     public LoginVo login(LoginDto dto) {
+
+        // 0. 图形验证码（任务书要求「登录附图形验证码校验」）
+        //    校验放在 login 的第一行，而不是 Controller：将来新增手机号登录、
+        //    扫码登录等入口时，只要走 login() 就绕不过这道校验。
+        captchaService.verifyAndConsume(dto.getCaptchaId(), dto.getCaptchaCode());
 
         // 1. Lambda 按账号查询
         TUser user = this.lambdaQuery()
@@ -248,6 +301,180 @@ public class TUserServiceImpl extends ServiceImpl<TUserMapper, TUser> implements
         user.setUpdateTime(LocalDateTime.now());
         userMapper.updateById(user);
         return avatarUrl;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void changePassword(ChangePasswordDto dto) {
+        // 身份只认 token：接口不接收 userId，客户端无法指定改谁的密码
+        Long userId = UserContext.getUserId();
+        if (userId == null) {
+            throw new BizException(ResultCode.IDENTITY_MISSING);
+        }
+
+        TUser user = userMapper.selectById(userId);
+        if (user == null || (user.getIsDeleted() != null && user.getIsDeleted() == 1)) {
+            throw new BizException(ResultCode.USER_NOT_FOUND);
+        }
+
+        // 1. 原密码必须对得上 —— 这是防「token 泄漏后被改密码」的关键一步
+        if (!PASSWORD_ENCODER.matches(dto.getOldPassword(), user.getPassword())) {
+            throw new BizException(ResultCode.PARAM_ERROR.getCode(), "原密码不正确");
+        }
+
+        // 2. 新旧密码不能相同。
+        //    看起来是废话，但不拦的话用户会得到一个「改了但感觉没改」的结果：
+        //    服务端重新 BCrypt 编码后哈希变了，可用户下次登录还是用同一个密码。
+        if (dto.getOldPassword().equals(dto.getNewPassword())) {
+            throw new BizException(ResultCode.PARAM_ERROR.getCode(), "新密码不能与原密码相同");
+        }
+
+        user.setPassword(PASSWORD_ENCODER.encode(dto.getNewPassword()));
+        // 与 uploadAvatar 同理：updateById 是全字段覆盖，不显式写 updateTime 会沿用旧值
+        user.setUpdateTime(LocalDateTime.now());
+        userMapper.updateById(user);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void updateProfile(UpdateProfileDto dto) {
+        Long userId = UserContext.getUserId();
+        if (userId == null) {
+            throw new BizException(ResultCode.IDENTITY_MISSING);
+        }
+        TUser user = userMapper.selectById(userId);
+        if (user == null || (user.getIsDeleted() != null && user.getIsDeleted() == 1)) {
+            throw new BizException(ResultCode.USER_NOT_FOUND);
+        }
+
+        // 先把「最终值」算出来再统一校验，避免边改边判导致状态不一致
+        String phone = dto.getPhone() == null ? user.getPhone() : normalize(dto.getPhone());
+        String email = dto.getEmail() == null ? user.getEmail() : normalize(dto.getEmail());
+        String realName = dto.getRealName() == null ? user.getRealName() : normalize(dto.getRealName());
+        String nickname = dto.getNickname() == null ? user.getNickname() : normalize(dto.getNickname());
+
+        // 手机号 / 邮箱全局唯一（排除自己）
+        if (dto.getPhone() != null && phone != null) {
+            boolean taken = this.lambdaQuery()
+                    .eq(TUser::getPhone, phone)
+                    .ne(TUser::getId, userId)
+                    .exists();
+            if (taken) {
+                throw new BizException(ResultCode.PHONE_REGISTERED);
+            }
+        }
+        if (dto.getEmail() != null && email != null) {
+            boolean taken = this.lambdaQuery()
+                    .eq(TUser::getEmail, email)
+                    .ne(TUser::getId, userId)
+                    .exists();
+            if (taken) {
+                throw new BizException(ResultCode.EMAIL_REGISTERED);
+            }
+        }
+
+        // 兜底：手机号和邮箱不能同时为空 —— 那样这个账号再也无法通过「找回密码」自救
+        if (phone == null && email == null) {
+            throw new BizException(ResultCode.CONTACT_REQUIRED.getCode(),
+                    "手机号和邮箱不能同时为空，否则账号将无法找回密码");
+        }
+
+        /*
+         * 用 LambdaUpdateWrapper 显式 set，而不是改实体再 updateById()。
+         *
+         * 原因：MyBatis-Plus 的 updateById 默认只更新非 null 字段
+         * （字段策略 NOT_NULL），把 phone 设成 null 再 updateById 是**不会清空**的 ——
+         * 表现就是「点了清空手机号，保存后还在」。显式 set 才能写出 SET phone = null。
+         */
+        var update = Wrappers.<TUser>lambdaUpdate()
+                .eq(TUser::getId, userId)
+                .set(TUser::getPhone, phone)
+                .set(TUser::getEmail, email)
+                .set(TUser::getRealName, realName)
+                .set(TUser::getNickname, nickname)
+                .set(TUser::getUpdateTime, LocalDateTime.now());
+        userMapper.update(null, update);
+    }
+
+    @Override
+    public String verifyForget(ResetPasswordVerifyDto dto) {
+        // 1. 图形验证码：没有它，本接口就是「账号 + 手机号」组合的批量枚举工具
+        captchaService.verifyAndConsume(dto.getCaptchaId(), dto.getCaptchaCode());
+
+        StringRedisTemplate redis = redisProvider.getIfAvailable();
+        if (redis == null) {
+            // 与验证码不同，这里不能 fail-soft：重置凭证必须落到 Redis，
+            // 没有 Redis 就无法保证「一次性」，宁可明确报不可用。
+            throw new BizException(ResultCode.FAIL.getCode(), "密码找回暂不可用，请稍后重试");
+        }
+
+        TUser user = this.lambdaQuery()
+                .eq(TUser::getUsername, dto.getUsername().trim())
+                .one();
+
+        String contact = normalize(dto.getContact());
+        boolean matched = user != null && contact != null
+                && (contact.equalsIgnoreCase(nullToEmpty(user.getPhone()))
+                || contact.equalsIgnoreCase(nullToEmpty(user.getEmail())));
+
+        /*
+         * 统一文案：不区分「账号不存在」和「联系方式不匹配」。
+         * 分开写等于告诉攻击者「这个账号是存在的，只是手机号猜错了」，
+         * 账号探测就从这儿开始了。
+         */
+        if (!matched) {
+            throw new BizException(ResultCode.PARAM_ERROR.getCode(), "账号与手机号/邮箱不匹配");
+        }
+
+        String token = UUID.randomUUID().toString().replace("-", "");
+        redis.opsForValue().set(KEY_PWD_RESET + token, String.valueOf(user.getId()), PWD_RESET_TTL);
+        return token;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void resetPassword(ResetPasswordDto dto) {
+        StringRedisTemplate redis = redisProvider.getIfAvailable();
+        if (redis == null) {
+            throw new BizException(ResultCode.FAIL.getCode(), "密码找回暂不可用，请稍后重试");
+        }
+
+        String key = KEY_PWD_RESET + dto.getResetToken().trim();
+        String userIdStr = redis.opsForValue().get(key);
+        if (userIdStr == null) {
+            throw new BizException(ResultCode.RESET_TOKEN_INVALID);
+        }
+        // 一次性消费：先删再改。并发下即使两个请求同时进来，也只有一个能取到 userId
+        redis.delete(key);
+
+        TUser user = userMapper.selectById(Long.valueOf(userIdStr));
+        if (user == null) {
+            throw new BizException(ResultCode.USER_NOT_FOUND);
+        }
+        if (PASSWORD_ENCODER.matches(dto.getNewPassword(), user.getPassword())) {
+            throw new BizException(ResultCode.PARAM_ERROR.getCode(), "新密码不能与原密码相同");
+        }
+
+        user.setPassword(PASSWORD_ENCODER.encode(dto.getNewPassword()));
+        user.setUpdateTime(LocalDateTime.now());
+        userMapper.updateById(user);
+    }
+
+    /* ==================================================================
+     * 小工具
+     * ================================================================== */
+
+    /** 去空白；空串统一成 null，避免数据库里出现 '' 和 null 两种「没填」 */
+    private static String normalize(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    private static String nullToEmpty(String value) {
+        return value == null ? "" : value;
     }
 
     @Override

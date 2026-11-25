@@ -70,7 +70,7 @@
           </div>
 
           <div class="field">
-            <label class="field__label" for="reg-phone">手机号<span class="req">*</span></label>
+            <label class="field__label" for="reg-phone">手机号</label>
             <input
               id="reg-phone"
               v-model.trim="form.phone"
@@ -79,7 +79,23 @@
               maxlength="11"
               placeholder="11 位手机号，如 13800138000"
             />
-            <span class="field__hint">手机号不能与已注册的重复</span>
+            <span class="field__hint">
+              手机号与邮箱<strong>至少填写一个</strong>，且不能与已注册的重复
+            </span>
+          </div>
+
+          <div class="field">
+            <label class="field__label" for="reg-email">邮箱</label>
+            <input
+              id="reg-email"
+              v-model.trim="form.email"
+              class="input"
+              type="email"
+              autocomplete="email"
+              maxlength="100"
+              placeholder="如 name@example.com"
+            />
+            <span class="field__hint">用于找回密码；两个都填也可以</span>
           </div>
 
           <div class="field">
@@ -134,6 +150,7 @@ const form = reactive({
   roleId: null,
   username: '',
   phone: '',
+  email: '',
   password: '',
   confirmPassword: ''
 })
@@ -174,8 +191,13 @@ function validate() {
   if (!form.password) return '密码不能为空'
   if (form.password.length < 6) return '密码至少 6 位'
   if (form.password !== form.confirmPassword) return '两次输入的密码不一致'
-  if (!form.phone) return '手机号不能为空'
-  if (!/^1[3-9]\d{9}$/.test(form.phone)) return '手机号格式不正确'
+
+  // 任务书：「支持手机号或邮箱注册」—— 二选一至少填一个
+  if (!form.phone && !form.email) return '手机号和邮箱至少填写一个'
+  if (form.phone && !/^1[3-9]\d{9}$/.test(form.phone)) return '手机号格式不正确'
+  if (form.email && !/^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(form.email)) {
+    return '邮箱格式不正确'
+  }
   return ''
 }
 
@@ -190,7 +212,10 @@ async function submit() {
     await register({
       username: form.username,
       password: form.password,
-      phone: form.phone,
+      // 没填的传空串：后端 normalize 后落库为 null，
+      // 这样 uk_phone / uk_email 的 NULL 多行特性才能生效（两人都不填手机号不会撞唯一键）
+      phone: form.phone || '',
+      email: form.email || '',
       roleId: form.roleId
     })
     toast.success('注册成功，请使用新账号登录')

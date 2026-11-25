@@ -6,10 +6,16 @@ import com.skillhelper.common.exception.BizException;
 import com.skillhelper.common.result.Result;
 import com.skillhelper.common.result.ResultCode;
 import com.skillhelper.common.utils.ResultUtil;
+import com.skillhelper.user.dto.ChangePasswordDto;
 import com.skillhelper.user.dto.LoginDto;
 import com.skillhelper.user.dto.RegisterDto;
+import com.skillhelper.user.dto.ResetPasswordDto;
+import com.skillhelper.user.dto.ResetPasswordVerifyDto;
+import com.skillhelper.user.dto.UpdateProfileDto;
 import com.skillhelper.user.entity.TUser;
+import com.skillhelper.user.service.CaptchaService;
 import com.skillhelper.user.service.TUserService;
+import com.skillhelper.user.vo.CaptchaVo;
 import com.skillhelper.user.vo.LoginVo;
 import com.skillhelper.user.vo.PageVo;
 import com.skillhelper.user.vo.TRoleVo;
@@ -46,6 +52,23 @@ public class TUserController {
 
     @Autowired
     private TUserService userService;
+
+    @Autowired
+    private CaptchaService captchaService;
+
+    /**
+     * 图形验证码（公开，网关白名单放行）。
+     *
+     * Postman: GET /user/captcha
+     * 返回 { captchaId, image(data:image/png;base64,...), expireSeconds }
+     *
+     * 登录页拿到后把 image 塞进 &lt;img :src&gt;，把 captchaId 和用户输入一起提交。
+     * 一次验证码只能用一次（校验即删），前端在校验失败后必须重新拉一张。
+     */
+    @GetMapping("/captcha")
+    public Result<CaptchaVo> captcha() {
+        return ResultUtil.success(captchaService.generate());
+    }
 
     /** 注册（公开） */
     @PostMapping("/register")
@@ -90,6 +113,76 @@ public class TUserController {
             user.setPassword(null);
         }
         return ResultUtil.success(user);
+    }
+
+    /**
+     * 修改当前登录用户的密码（需登录，不需要额外权限）。
+     *
+     * Postman: PUT /user/me/password
+     *          Headers: Authorization: Bearer xxx
+     *          Body: { "oldPassword": "旧密码", "newPassword": "新密码" }
+     *
+     * 路径写成 /me/password 而不是 /{id}/password：
+     * 身份一律取自 token，客户端连「改谁」都表达不出来，从结构上就没有越权入口。
+     *
+     * 【为什么必须校验原密码】
+     *   token 泄漏、或者用户忘了在公共电脑上退出登录时，
+     *   只要 token 还有效就能凭它改掉密码，把真正的机主锁在门外。
+     *   要求原密码等于多加一道「你知道当前密码」的证明。
+     */
+    @PutMapping("/me/password")
+    public Result<Void> changePassword(@RequestBody @Valid ChangePasswordDto dto) {
+        userService.changePassword(dto);
+        return ResultUtil.success();
+    }
+
+    /**
+     * 个人资料维护（需登录，不需要额外权限）。
+     *
+     * Postman: PUT /user/me
+     *          Headers: Authorization: Bearer xxx
+     *          Body: { "nickname": "小明", "realName": "张三", "phone": "", "email": "a@b.com" }
+     *
+     * 字段语义：不传（null）= 不修改；传 ""（空串）= 清空。
+     * 手机号/邮箱会做全局唯一校验；两个都清空会被拒绝（否则账号再也无法找回密码）。
+     */
+    @PutMapping("/me")
+    public Result<Void> updateProfile(@RequestBody @Valid UpdateProfileDto dto) {
+        userService.updateProfile(dto);
+        return ResultUtil.success();
+    }
+
+    /* ==================== 密码找回（公开接口） ==================== */
+
+    /**
+     * 密码找回第一步：校验「账号 + 绑定的手机号/邮箱」+ 图形验证码。
+     *
+     * Postman: POST /user/password/forget/verify
+     *          Body: { username, contact, captchaId, captchaCode }
+     * 成功返回一次性重置凭证（Redis 存 10 分钟）。
+     *
+     * 注意：本项目没有短信通道资质（需企业实名），所以这里用
+     * 「用户自己输入绑定的手机号/邮箱」代替真实短信验证码。
+     * 生产环境应改为「向绑定手机号发送一次性验证码」。
+     */
+    @PostMapping("/password/forget/verify")
+    public Result<String> verifyForget(@RequestBody @Valid ResetPasswordVerifyDto dto) {
+        return ResultUtil.success(userService.verifyForget(dto));
+    }
+
+    /**
+     * 密码找回第二步：凭一次性凭证设置新密码。
+     *
+     * Postman: POST /user/password/forget/reset
+     *          Body: { resetToken, newPassword }
+     *
+     * 这里不接收 username —— 改谁的密码完全由 resetToken 决定，
+     * 少一个可以被写错、被绕过的字段。
+     */
+    @PostMapping("/password/forget/reset")
+    public Result<Void> resetPassword(@RequestBody @Valid ResetPasswordDto dto) {
+        userService.resetPassword(dto);
+        return ResultUtil.success();
     }
 
     /** 新增用户（管理端）：与自助注册共用一套校验，但允许绑任意角色（含管理员） */

@@ -38,7 +38,15 @@ public enum ResultCode {
      */
     IDENTITY_MISSING(1006, "缺少身份信息，请携带 token 并通过网关访问"),
     /** 数据库唯一键冲突，如手机号/账号重复（并发下的兜底，与 1001/1002 语义对应） */
-    DUPLICATE_KEY(1007, "数据已存在，请勿重复提交");
+    DUPLICATE_KEY(1007, "数据已存在，请勿重复提交"),
+    /** 邮箱重复（t_user.uk_email 兜底） */
+    EMAIL_REGISTERED(1008, "邮箱已被注册"),
+    /** 图形验证码错误/过期/未填 —— 与 PARAM_ERROR 分开，前端据此自动刷新验证码 */
+    CAPTCHA_ERROR(1009, "图形验证码错误或已过期"),
+    /** 密码找回：重置凭证无效/过期/已使用 */
+    RESET_TOKEN_INVALID(1010, "重置凭证无效或已过期，请重新获取"),
+    /** 注册/绑定联系方式时，手机号和邮箱都为空 */
+    CONTACT_REQUIRED(1011, "手机号和邮箱至少填写一个");
 
     private final Integer code;
     private final String msg;

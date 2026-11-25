@@ -12,6 +12,17 @@ import SellerHomeView from '../views/SellerHomeView.vue'
 import FavoritesView from '../views/FavoritesView.vue'
 import CommentsView from '../views/CommentsView.vue'
 import CommentManageView from '../views/CommentManageView.vue'
+/*
+ * 数据看板**故意不做静态 import**，改用路由里的 () => import(...) 懒加载。
+ *
+ * 原因：这个页面引入了 echarts，构建产物约 850 kB（gzip 后 288 kB），
+ * 而全站其它页面一共才 200 kB 左右。如果静态 import，客户和卖家打开登录页
+ * 就要把整个 echarts 下载下来 —— 他们永远看不到这个页面（命中不了 stat:view）。
+ * 改成懒加载后，echarts 被单独切成一个 chunk，只有管理员第一次进 /stats 时才拉取。
+ *
+ * 这是全站唯一的懒加载路由，不是风格不统一，是权衡后的特例：
+ * 其它页面都是几 KB 的普通页面，为它们拆 chunk 反而增加请求数。
+ */
 import ConsultView from '../views/ConsultView.vue'
 import MessagesView from '../views/MessagesView.vue'
 import OrdersView from '../views/OrdersView.vue'
@@ -110,6 +121,21 @@ const routes = [
           icon: '🚩',
           permission: PERM.COMMENT_MANAGE,
           need: PERM.COMMENT_MANAGE
+        }
+      },
+      {
+        // 运营数据看板：只有拿到 stat:view 的人（默认只有 admin）能进。
+        // meta.permission 只负责让路由守卫把人挡在门外，
+        // 真正拦数据的是后端 @RequiresPermission("stat:view")。
+        path: 'stats',
+        name: 'stats',
+        // 懒加载：见文件顶部 import 处关于「为什么只有这一个页面拆包」的说明
+        component: () => import('../views/StatsView.vue'),
+        meta: {
+          title: '数据看板',
+          icon: '📊',
+          permission: PERM.STAT_VIEW,
+          need: PERM.STAT_VIEW
         }
       },
       {

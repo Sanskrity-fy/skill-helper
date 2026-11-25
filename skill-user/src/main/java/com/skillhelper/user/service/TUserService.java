@@ -1,8 +1,12 @@
 package com.skillhelper.user.service;
 
 import com.baomidou.mybatisplus.spring.service.IService;
+import com.skillhelper.user.dto.ChangePasswordDto;
 import com.skillhelper.user.dto.LoginDto;
 import com.skillhelper.user.dto.RegisterDto;
+import com.skillhelper.user.dto.ResetPasswordDto;
+import com.skillhelper.user.dto.ResetPasswordVerifyDto;
+import com.skillhelper.user.dto.UpdateProfileDto;
 import com.skillhelper.user.entity.TUser;
 import com.skillhelper.user.vo.LoginVo;
 import com.skillhelper.user.vo.PageVo;
@@ -60,6 +64,34 @@ public interface TUserService extends IService<TUser> {
      * @return 头像url
      */
     String uploadAvatar(MultipartFile file);
+
+    /**
+     * 修改当前登录用户的密码。
+     *
+     * 身份取自 token，必须校验原密码 —— 见 ChangePasswordDto 的类注释。
+     * 新密码同样用 BCrypt 加盐哈希后落库，数据库里永远不出现明文。
+     *
+     * @param dto 原密码 + 新密码
+     */
+    void changePassword(ChangePasswordDto dto);
+
+    /**
+     * 个人资料维护（个人中心）：真实姓名 / 昵称 / 手机号 / 邮箱。
+     *
+     * 字段语义：null = 不修改，"" = 清空。详见 UpdateProfileDto。
+     */
+    void updateProfile(UpdateProfileDto dto);
+
+    /**
+     * 密码找回第一步：校验「账号 + 绑定的手机号/邮箱」+ 图形验证码，
+     * 通过后下发一次性重置凭证（Redis，10 分钟有效）。
+     *
+     * @return 重置凭证，第二步用它来设置新密码
+     */
+    String verifyForget(ResetPasswordVerifyDto dto);
+
+    /** 密码找回第二步：凭一次性重置凭证设置新密码 */
+    void resetPassword(ResetPasswordDto dto);
 
     /** 查用户已绑定的角色id列表 */
     List<Long> getRoleIdsByUserId(Long userId);

@@ -3,6 +3,7 @@ package com.skillhelper.user.dto;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import lombok.Data;
 
 /**
@@ -20,6 +21,14 @@ import lombok.Data;
  * 由 GET /user/roles/options 查库下发），注册成功后由 Service 直接写 t_user_role。
  *
  * 不再有 userType：身份只由角色表达，避免 t_user.user_type 与 t_user_role 两套事实源脱节。
+ *
+ * 【手机号 / 邮箱二选一】
+ *   任务书要求「支持手机号或邮箱注册」，所以两个字段都允许为空，
+ *   但至少要有一个 —— 这条跨字段规则单靠注解表达不了，放在 Service 里校验。
+ *
+ *   两个字段的正则都写成 ^$|... 的形式：允许空串，但非空时必须合法。
+ *   （null 本来就通过 @Pattern，这里额外放行空串，是为了让前端把
+ *     「用户没填」统一提交成空串时不会被格式校验误伤。）
  */
 @Data
 public class RegisterDto {
@@ -30,9 +39,19 @@ public class RegisterDto {
     @NotBlank(message = "密码不能为空")
     private String password;
 
-    @NotBlank(message = "手机号不能为空")
-    @Pattern(regexp = "^1[3-9]\\d{9}$", message = "手机号格式不正确")
+    /**
+     * 手机号。与 email 二选一至少填一个。
+     */
+    @Pattern(regexp = "^$|^1[3-9]\\d{9}$", message = "手机号格式不正确")
     private String phone;
+
+    /**
+     * 邮箱。与 phone 二选一至少填一个。
+     */
+    @Pattern(regexp = "^$|^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$",
+            message = "邮箱格式不正确")
+    @Size(max = 100, message = "邮箱长度不能超过 100 个字符")
+    private String email;
 
     /**
      * 角色id（t_role.id）。

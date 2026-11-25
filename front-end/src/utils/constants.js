@@ -140,7 +140,22 @@ export const PERM = {
    * 复用会让「只想给某人审技能」变成「顺手也能处置别人的评价」，权限过大。
    * 这个权限码由 sql/seed_v2_permissions.sql 写入并授予 admin。
    */
-  COMMENT_MANAGE: 'comment:manage'
+  COMMENT_MANAGE: 'comment:manage',
+  /**
+   * 数据看板（只读）。
+   *
+   * 由 sql/stat_daily_v3.sql 的 Part 1.2 写入并授予 admin。
+   * 注意：权限码是登录时随 LoginVo 一起下发的，已有登录态里没有这个码，
+   * 所以加完权限必须**重新登录**一次，否则菜单不显示、接口也会 403。
+   */
+  STAT_VIEW: 'stat:view',
+  /**
+   * 手动重算统计。
+   *
+   * 刻意与 stat:view 分开：重算会触发跨服务采集 + 大批量 upsert，
+   * 比「看数」危险得多。只有看板权限的人不应该能刷数据。
+   */
+  STAT_MANAGE: 'stat:manage'
 }
 
 export function roleCodeLabel(code) {

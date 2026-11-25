@@ -16,11 +16,45 @@ export const listRegisterRoles = () => http.get('/user/roles/options')
 /** 登录（网关白名单）：返回 LoginVo { userId, username, phone, avatar, token, roles, roleIds, permissions } */
 export const login = (data) => http.post('/user/login', data)
 
+/**
+ * 图形验证码（网关白名单，登录前就要取）。
+ * 返回 { captchaId, image(data:image/png;base64,...), expireSeconds }。
+ *
+ * 一次验证码只能用一次（服务端校验即删），所以登录失败后必须重新拉一张，
+ * 否则用户会陷入「明明输对了还是错」的状态。
+ */
+export const getCaptcha = () => http.get('/user/captcha')
+
+/**
+ * 密码找回第一步：账号 + 绑定的手机号/邮箱 + 图形验证码 → 一次性重置凭证。
+ * body = { username, contact, captchaId, captchaCode }
+ */
+export const forgetVerify = (data) => http.post('/user/password/forget/verify', data)
+
+/** 密码找回第二步：凭重置凭证设置新密码。body = { resetToken, newPassword } */
+export const forgetReset = (data) => http.post('/user/password/forget/reset', data)
+
 /** 当前登录用户信息（需登录，不需要额外权限）：返回 TUser（不含 password / 不含已删除的 userType） */
 export const getMe = () => http.get('/user/me')
 
+/**
+ * 维护个人资料（需登录）：body = { realName, nickname, phone, email }
+ * 字段语义：不传（undefined）= 不修改；传 ''（空串）= 清空。
+ * 手机号/邮箱会做全局唯一校验，且不能同时为空。
+ */
+export const updateProfile = (data) => http.put('/user/me', data)
+
 /** 上传头像（需登录）：form-data key=file，返回 url 字符串 */
 export const uploadAvatar = (file) => http.upload('/user/uploadAvatar', file)
+
+/**
+ * 修改当前登录用户的密码（需登录，不需要额外权限）。
+ * body = { oldPassword, newPassword }
+ *
+ * 身份取自 token，接口不接收 userId —— 客户端连「改谁」都表达不出来。
+ * 后端必须校验原密码，防止拿到有效 token 就能把机主锁在门外。
+ */
+export const changePassword = (data) => http.put('/user/me/password', data)
 
 /* ===== 以下均为管理端接口，需要 user:manage ===== */
 

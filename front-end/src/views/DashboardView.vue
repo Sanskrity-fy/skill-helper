@@ -177,6 +177,12 @@ const entries = computed(() => [
     ok: auth.roles.includes('provider')
   },
   {
+    title: '数据看板（运营）',
+    path: '/stats',
+    need: PERM.STAT_VIEW,
+    ok: auth.has(PERM.STAT_VIEW)
+  },
+  {
     title: '技能审核（运营）',
     path: '/skill-audit',
     need: PERM.SKILL_AUDIT,
