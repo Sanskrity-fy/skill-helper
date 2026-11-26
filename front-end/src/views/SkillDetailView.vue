@@ -42,7 +42,7 @@
             <div class="row" style="gap: 10px; margin-top: 4px">
               <button class="btn" @click="openBuy">立即下单</button>
               <button class="btn btn--ghost" :disabled="consulting" @click="startConsult">
-                {{ consulting ? '打开中…' : '💬 咨询服务商' }}
+                {{ consulting ? '打开中…' : '咨询服务商' }}
               </button>
               <button
                 class="btn btn--ghost btn--fav"
@@ -525,8 +525,8 @@ onMounted(() => {
 
 .detail-hero__cover {
   height: 200px;
-  border-radius: 12px;
-  background: linear-gradient(135deg, #eef3ff, #f7f9ff);
+  border-radius: 0;
+  background: var(--brand-soft);
   display: grid;
   place-items: center;
   overflow: hidden;
@@ -596,7 +596,7 @@ onMounted(() => {
 .seller-row__avatar {
   width: 44px;
   height: 44px;
-  border-radius: 50%;
+  border-radius: 0;
   object-fit: cover;
   background: var(--brand-soft);
   flex: 0 0 44px;
@@ -628,7 +628,7 @@ onMounted(() => {
   align-items: center;
   padding: 12px 14px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: 0;
   background: #fafbfe;
   margin-bottom: 14px;
 }
@@ -670,7 +670,7 @@ onMounted(() => {
 
 .bar__track {
   height: 7px;
-  border-radius: 999px;
+  border-radius: 0;
   background: #e9edf5;
   overflow: hidden;
 }
@@ -678,7 +678,7 @@ onMounted(() => {
 .bar__fill {
   display: block;
   height: 100%;
-  border-radius: 999px;
+  border-radius: 0;
   background: #f5a623;
   transition: width 0.25s;
 }
@@ -708,7 +708,7 @@ onMounted(() => {
 .comment__avatar {
   width: 34px;
   height: 34px;
-  border-radius: 50%;
+  border-radius: 0;
   object-fit: cover;
   background: var(--brand-soft);
   flex: 0 0 34px;
@@ -741,7 +741,7 @@ onMounted(() => {
 .comment__reply {
   margin-top: 4px;
   padding: 8px 10px;
-  border-radius: 8px;
+  border-radius: 0;
   background: var(--brand-soft);
   font-size: 12.5px;
   line-height: 1.6;

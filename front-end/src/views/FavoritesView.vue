@@ -135,7 +135,7 @@ onMounted(load)
 
 .fav-card {
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: 0;
   background: #fff;
   display: flex;
   flex-direction: column;
@@ -144,7 +144,7 @@ onMounted(load)
 }
 
 .fav-card:hover {
-  box-shadow: var(--shadow-md);
+  box-shadow: none;
   border-color: #cfdaf6;
 }
 
@@ -156,7 +156,7 @@ onMounted(load)
 .fav-card__cover {
   position: relative;
   height: 130px;
-  background: linear-gradient(135deg, #eef3ff, #f7f9ff);
+  background: var(--brand-soft);
   display: grid;
   place-items: center;
   overflow: hidden;
@@ -178,7 +178,7 @@ onMounted(load)
   top: 8px;
   right: 8px;
   padding: 1px 8px;
-  border-radius: 999px;
+  border-radius: 0;
   background: rgba(16, 23, 40, 0.72);
   color: #fff;
   font-size: 11px;

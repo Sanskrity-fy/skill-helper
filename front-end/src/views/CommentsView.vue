@@ -252,7 +252,7 @@ onMounted(() => {
   gap: 14px;
   padding: 12px 14px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: 0;
   background: #fafbfe;
   margin-bottom: 14px;
 }
@@ -276,7 +276,7 @@ onMounted(() => {
 .comment__avatar {
   width: 34px;
   height: 34px;
-  border-radius: 50%;
+  border-radius: 0;
   object-fit: cover;
   background: var(--brand-soft);
   flex: 0 0 34px;
@@ -309,7 +309,7 @@ onMounted(() => {
 .comment__reply {
   margin-top: 2px;
   padding: 8px 10px;
-  border-radius: 8px;
+  border-radius: 0;
   background: var(--brand-soft);
   font-size: 12.5px;
   line-height: 1.6;

@@ -65,22 +65,6 @@ export const CONSULT_ROLE_LABEL = {
   SELLER: '我是服务商'
 }
 
-/** 站内消息类型 → 图标（文案以后端返回的 typeDesc 为准，这里只管图标） */
-export const MESSAGE_TYPE_ICON = {
-  ORDER_NEW: '🧾',
-  ORDER_STATUS: '🧾',
-  ORDER_TIMEOUT: '⏰',
-  SKILL_AUDIT: '🔍',
-  SKILL_STATUS: '🧰',
-  CONSULT: '💬',
-  COMMENT: '⭐',
-  SYSTEM: '📢'
-}
-
-export function messageTypeIcon(msgType) {
-  return MESSAGE_TYPE_ICON[msgType] ?? '🔔'
-}
-
 
 /** 类目状态：0 禁用 / 1 启用 */
 export const CATEGORY_STATUS_MAP = {
@@ -102,13 +86,6 @@ export const ROLE_CODE_LABEL = {
   user: '普通会员'
 }
 
-/** 角色卡片图标（按角色码，查不到就留空） */
-export const ROLE_CODE_ICON = {
-  customer: '🙋',
-  provider: '🛠️',
-  admin: '🛡️',
-  user: '👤'
-}
 
 /** 角色卡片副标题：说明这个角色能做什么 */
 export const ROLE_CODE_DESC = {

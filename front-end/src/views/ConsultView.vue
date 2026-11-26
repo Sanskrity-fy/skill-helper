@@ -14,7 +14,7 @@
 
       <div v-if="sessionsLoading && !sessions.length" class="loading">加载中…</div>
       <div v-else-if="!sessions.length" class="empty" style="padding: 24px 12px">
-        还没有咨询。<br />到技能详情页点「💬 咨询服务商」发起会话。
+        还没有咨询。<br />到技能详情页点「咨询服务商」发起会话。
       </div>
       <ul v-else class="session-list">
         <li
@@ -462,7 +462,7 @@ onBeforeUnmount(() => {
   display: flex;
   gap: 10px;
   padding: 9px 10px;
-  border-radius: 10px;
+  border-radius: 0;
   cursor: pointer;
   transition: background 0.12s;
 }
@@ -478,7 +478,7 @@ onBeforeUnmount(() => {
 .session__avatar {
   width: 36px;
   height: 36px;
-  border-radius: 50%;
+  border-radius: 0;
   object-fit: cover;
   background: var(--brand-soft);
   flex: 0 0 36px;
@@ -543,7 +543,7 @@ onBeforeUnmount(() => {
   min-width: 17px;
   height: 17px;
   padding: 0 5px;
-  border-radius: 999px;
+  border-radius: 0;
   background: var(--danger);
   color: #fff;
   font-size: 10.5px;
@@ -615,7 +615,7 @@ onBeforeUnmount(() => {
 
 .msg__bubble {
   padding: 8px 12px;
-  border-radius: 12px;
+  border-radius: 0;
   font-size: 13.5px;
   line-height: 1.6;
   background: #fff;

@@ -57,27 +57,31 @@ public interface TSkillInfoMapper {
     List<TSkillInfoVo> selectSkillPage(@Param("offset") Long offset,
                                        @Param("pageSize") Long pageSize,
                                        @Param("userId") Long userId,
-                                       @Param("categoryId") Long categoryId,
+                                       @Param("categoryIds") List<Long> categoryIds,
                                        @Param("status") Integer status,
-                                       @Param("keyword") String keyword);
+                                       @Param("keyword") String keyword,
+                                       @Param("keywordCategoryIds") List<Long> keywordCategoryIds);
 
     /** 分页总数：过滤条件必须与 selectSkillPage 一致 */
     Long selectSkillTotal(@Param("userId") Long userId,
-                          @Param("categoryId") Long categoryId,
+                          @Param("categoryIds") List<Long> categoryIds,
                           @Param("status") Integer status,
-                          @Param("keyword") String keyword);
+                          @Param("keyword") String keyword,
+                                       @Param("keywordCategoryIds") List<Long> keywordCategoryIds);
 
     /** 管理端审核列表：不带 user_id，能看到所有人的技能（默认筛 status=0 即待审核） */
     List<TSkillInfoVo> selectAuditPage(@Param("offset") Long offset,
                                        @Param("pageSize") Long pageSize,
-                                       @Param("categoryId") Long categoryId,
+                                       @Param("categoryIds") List<Long> categoryIds,
                                        @Param("status") Integer status,
-                                       @Param("keyword") String keyword);
+                                       @Param("keyword") String keyword,
+                                       @Param("keywordCategoryIds") List<Long> keywordCategoryIds);
 
     /** 审核列表总数：过滤条件必须与 selectAuditPage 一致 */
-    Long selectAuditTotal(@Param("categoryId") Long categoryId,
+    Long selectAuditTotal(@Param("categoryIds") List<Long> categoryIds,
                           @Param("status") Integer status,
-                          @Param("keyword") String keyword);
+                          @Param("keyword") String keyword,
+                                       @Param("keywordCategoryIds") List<Long> keywordCategoryIds);
 
     /* ==================== 技能市场（客户视角） ==================== */
 
@@ -95,13 +99,15 @@ public interface TSkillInfoMapper {
      */
     List<TSkillMarketVo> selectMarketPage(@Param("offset") Long offset,
                                           @Param("pageSize") Long pageSize,
-                                          @Param("categoryId") Long categoryId,
+                                          @Param("categoryIds") List<Long> categoryIds,
                                           @Param("keyword") String keyword,
+                                          @Param("keywordCategoryIds") List<Long> keywordCategoryIds,
                                           @Param("sort") String sort);
 
     /** 市场分页总数：过滤条件必须与 selectMarketPage 完全一致，否则会出现「有数据但总数 0」 */
-    Long selectMarketTotal(@Param("categoryId") Long categoryId,
-                           @Param("keyword") String keyword);
+    Long selectMarketTotal(@Param("categoryIds") List<Long> categoryIds,
+                           @Param("keyword") String keyword,
+                                       @Param("keywordCategoryIds") List<Long> keywordCategoryIds);
 
     /** 市场卡片需要的卖家联系方式字段不在这里返回（在 user_db），由 Service 批量 Feign 补齐 */
 

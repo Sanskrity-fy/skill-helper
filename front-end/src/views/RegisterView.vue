@@ -4,8 +4,8 @@
       <div class="brand">
         <span class="brand__mark">SH</span>
         <div class="brand__text">
-          <strong style="color: #fff">skill-helper</strong>
-          <small style="color: #7d89a4">微服务技能交易平台</small>
+          <strong>skill-helper</strong>
+          <small>微服务技能交易平台</small>
         </div>
       </div>
       <h2>先选角色，<br />再填写注册信息</h2>
@@ -15,9 +15,9 @@
         <code style="color: #9fb6ff">t_user_role</code>。
       </p>
       <div class="auth__points">
-        <div class="auth__point"><span>①</span><span><b>客户</b>：浏览、下单、支付、申请退款</span></div>
-        <div class="auth__point"><span>②</span><span><b>卖家</b>：发布技能、上下架、接单交付</span></div>
-        <div class="auth__point"><span>③</span><span><b>管理员</b>：不开放自助注册，由管理端分配</span></div>
+        <div class="auth__point"><b>客户</b>：浏览、下单、支付、申请退款</div>
+        <div class="auth__point"><b>卖家</b>：发布技能、上下架、接单交付</div>
+        <div class="auth__point"><b>管理员</b>：不开放自助注册，由管理端分配</div>
       </div>
     </aside>
 
@@ -49,7 +49,6 @@
             :class="{ 'role-card--active': form.roleId === role.id }"
             @click="form.roleId = role.id"
           >
-            <span class="role-card__icon">{{ ROLE_CODE_ICON[role.roleCode] || '👤' }}</span>
             <span class="role-card__title">{{ role.roleName }}</span>
             <span class="role-card__desc">
               {{ ROLE_CODE_DESC[role.roleCode] || role.description || role.roleCode }}
@@ -136,7 +135,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { listRegisterRoles, register } from '../api/user'
-import { ROLE_CODE_DESC, ROLE_CODE_ICON, SELF_REGISTER_ROLE_CODES } from '../utils/constants'
+import { ROLE_CODE_DESC, SELF_REGISTER_ROLE_CODES } from '../utils/constants'
 import { toast, toastError } from '../utils/toast'
 
 const router = useRouter()

@@ -46,7 +46,6 @@
           class="msg-item"
           :class="{ 'msg-item--unread': row.isRead === 0 }"
         >
-          <span class="msg-item__icon">{{ messageTypeIcon(row.msgType) }}</span>
           <div class="msg-item__body">
             <div class="row" style="gap: 8px; flex-wrap: wrap">
               <b class="msg-item__title">{{ row.title }}</b>
@@ -84,7 +83,6 @@ import {
   markMessageRead,
   pageMessages
 } from '../api/message'
-import { messageTypeIcon } from '../utils/constants'
 import { formatRelative } from '../utils/format'
 import { toast, toastError } from '../utils/toast'
 
@@ -261,14 +259,7 @@ onMounted(load)
 
 .msg-item--unread {
   background: #f7f9ff;
-  border-radius: 10px;
-}
-
-.msg-item__icon {
-  font-size: 18px;
-  flex: 0 0 22px;
-  text-align: center;
-  line-height: 1.5;
+  border-radius: 0;
 }
 
 .msg-item__body {

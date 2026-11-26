@@ -301,7 +301,7 @@ function confirm() {
 .code {
   background: #f5f6f8;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 0;
   padding: 8px 10px;
   font-size: 12px;
   line-height: 1.6;
@@ -322,7 +322,7 @@ function confirm() {
   width: 100%;
   height: 380px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 0;
   overflow: hidden;
   background: #f2f4f7;
 }
@@ -348,7 +348,7 @@ function confirm() {
   margin-top: 10px;
   padding: 10px 12px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 0;
   background: #fafbfc;
 }
 

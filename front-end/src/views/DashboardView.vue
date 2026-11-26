@@ -264,7 +264,7 @@ onMounted(loadMe)
 .avatar-box__img {
   width: 96px;
   height: 96px;
-  border-radius: 50%;
+  border-radius: 0;
   object-fit: cover;
   border: 1px solid var(--line);
   background: var(--brand-soft);

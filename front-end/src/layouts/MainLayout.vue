@@ -17,7 +17,6 @@
           class="nav__item"
           :class="{ 'nav__item--active': isActive(item) }"
         >
-          <span class="nav__icon">{{ item.icon }}</span>
           <span>{{ item.title }}</span>
           <span v-if="badgeOf(item.key)" class="nav__badge">
             {{ badgeOf(item.key) > 99 ? '99+' : badgeOf(item.key) }}
@@ -72,22 +71,18 @@
                   <b>{{ auth.displayName }}</b>
                   <small>{{ roleSummary }}</small>
                 </div>
-                <RouterLink to="/dashboard" class="usermenu__item" @click="menuOpen = false">
-                  <span class="usermenu__icon">🏠</span>工作台
+                <RouterLink to="/dashboard" class="usermenu__item" @click="menuOpen = false">工作台
                 </RouterLink>
-                <button class="usermenu__item" type="button" @click="openProfileModal">
-                  <span class="usermenu__icon">👤</span>编辑资料
+                <button class="usermenu__item" type="button" @click="openProfileModal">编辑资料
                 </button>
-                <button class="usermenu__item" type="button" @click="openPwdModal">
-                  <span class="usermenu__icon">🔑</span>修改密码
+                <button class="usermenu__item" type="button" @click="openPwdModal">修改密码
                 </button>
                 <div class="usermenu__sep"></div>
                 <button
                   class="usermenu__item usermenu__item--danger"
                   type="button"
                   @click="onLogout"
-                >
-                  <span class="usermenu__icon">↩</span>退出登录
+                >退出登录
                 </button>
               </div>
             </transition>
@@ -384,77 +379,69 @@ onBeforeUnmount(() => {
  */
 const navItems = computed(() => {
   const items = [
-    { key: 'dashboard', title: '工作台', icon: '🏠', to: { path: '/dashboard' } }
+    { key: 'dashboard', title: '工作台', to: { path: '/dashboard' } }
   ]
 
   resolveAddressEntries(auth.roles).forEach((entry) => {
     items.push({
       key: `address-${entry.mode}`,
       title: entry.title,
-      icon: entry.icon,
       mode: entry.mode,
       to: { path: '/address', query: { mode: entry.mode } }
     })
   })
 
   items.push(
-    { key: 'skills', title: '技能管理', icon: '🧰', roles: ['provider'], to: { path: '/skills' } },
+    { key: 'skills', title: '技能管理', roles: ['provider'], to: { path: '/skills' } },
     {
       key: 'market',
       title: '技能市场',
-      icon: '🛍️',
       roles: ['customer', 'admin'],
       to: { path: '/market' }
     },
-    { key: 'favorites', title: '我的收藏', icon: '♥', to: { path: '/favorites' } },
-    { key: 'orders', title: '我的订单', icon: '🧾', to: { path: '/orders' } },
-    { key: 'comments', title: '评价', icon: '⭐', to: { path: '/comments' } },
-    { key: 'consult', title: '站内咨询', icon: '💬', to: { path: '/consult' } },
-    { key: 'messages', title: '消息中心', icon: '🔔', to: { path: '/messages' } },
+    { key: 'favorites', title: '我的收藏', to: { path: '/favorites' } },
+    { key: 'orders', title: '我的订单', to: { path: '/orders' } },
+    { key: 'comments', title: '评价', to: { path: '/comments' } },
+    { key: 'consult', title: '站内咨询', to: { path: '/consult' } },
+    { key: 'messages', title: '消息中心', to: { path: '/messages' } },
     {
       // 运营数据看板放在管理端菜单的第一位：它是最常用的入口
       key: 'stats',
       title: '数据看板',
-      icon: '📊',
       permission: PERM.STAT_VIEW,
       to: { path: '/stats' }
     },
     {
       key: 'skill-audit',
       title: '技能审核',
-      icon: '🔍',
       permission: PERM.SKILL_AUDIT,
       to: { path: '/skill-audit' }
     },
     {
       key: 'comment-manage',
       title: '评价管理',
-      icon: '🚩',
       permission: PERM.COMMENT_MANAGE,
       to: { path: '/comment-manage' }
     },
     {
       key: 'categories',
       title: '类目管理',
-      icon: '🗂️',
       permission: PERM.CATEGORY_MANAGE,
       to: { path: '/categories' }
     },
     {
       key: 'roles',
       title: '角色与权限',
-      icon: '🔑',
       permission: PERM.ROLE_MANAGE,
       to: { path: '/roles' }
     },
     {
       key: 'users',
       title: '用户管理',
-      icon: '👥',
       permission: PERM.USER_MANAGE,
       to: { path: '/users' }
     },
-    { key: 'debug', title: '接口自检', icon: '🧪', to: { path: '/debug' } }
+    { key: 'debug', title: '接口自检', to: { path: '/debug' } }
   )
   return items
 })
@@ -531,14 +518,14 @@ function onLogout() {
 
 .usermenu__panel {
   position: absolute;
-  top: calc(100% + 8px);
+  top: calc(100% + 6px);
   right: 0;
-  min-width: 190px;
-  padding: 6px;
+  min-width: 200px;
+  padding: 0;
   background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 11px;
-  box-shadow: var(--shadow-md);
+  border: 1px solid var(--line-strong);
+  border-radius: 0;
+  box-shadow: none;
   z-index: 60;
 }
 
@@ -546,10 +533,10 @@ function onLogout() {
 .usermenu__who {
   display: flex;
   flex-direction: column;
-  padding: 7px 10px 9px;
+  padding: 9px 12px 10px;
   border-bottom: 1px solid var(--line);
-  margin-bottom: 5px;
-  line-height: 1.3;
+  margin-bottom: 0;
+  line-height: 1.35;
 }
 
 .usermenu__who small {
@@ -560,22 +547,21 @@ function onLogout() {
 .usermenu__item {
   display: flex;
   align-items: center;
-  gap: 9px;
   width: 100%;
-  padding: 8px 10px;
+  padding: 9px 12px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 0;
   background: transparent;
   color: var(--ink);
   font-family: inherit;
-  font-size: 13.5px;
+  font-size: 13px;
   text-align: left;
   cursor: pointer;
   text-decoration: none;
 }
 
 .usermenu__item:hover {
-  background: var(--bg);
+  background: var(--brand-soft);
   text-decoration: none;
 }
 
@@ -587,14 +573,9 @@ function onLogout() {
   background: var(--danger-soft);
 }
 
-.usermenu__icon {
-  width: 16px;
-  text-align: center;
-}
-
 .usermenu__sep {
   height: 1px;
-  margin: 5px 6px;
+  margin: 0;
   background: var(--line);
 }
 
@@ -615,7 +596,7 @@ function onLogout() {
   min-width: 18px;
   height: 18px;
   padding: 0 5px;
-  border-radius: 999px;
+  border-radius: 0;
   background: var(--danger);
   color: #fff;
   font-size: 10.5px;

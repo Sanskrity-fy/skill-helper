@@ -1,6 +1,5 @@
 <template>
   <div class="card" style="max-width: 620px; margin: 40px auto; text-align: center">
-    <div style="font-size: 40px">🔒</div>
     <h2 class="card__title" style="margin-top: 10px">没有访问权限</h2>
     <p class="card__desc" style="margin-top: 8px">
       当前账号缺少访问该功能所需的

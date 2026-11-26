@@ -51,7 +51,7 @@
           <p class="addr-card__detail">{{ row.detailAddress }}</p>
           <p class="addr-card__geo">
             <template v-if="row.lng != null && row.lat != null">
-              📍 {{ Number(row.lng).toFixed(5) }}, {{ Number(row.lat).toFixed(5) }}
+              {{ Number(row.lng).toFixed(5) }}, {{ Number(row.lat).toFixed(5) }}
             </template>
             <template v-else>
               未标点 · 订单里不显示距离
@@ -139,7 +139,7 @@
         -->
         <div class="map-row">
           <button type="button" class="btn btn--ghost btn--sm" @click="mapVisible = true">
-            🗺️ 在地图上选点
+            在地图上选点
           </button>
           <span v-if="hasCoords" class="tag tag--ok">
             已标点 {{ Number(form.lng).toFixed(5) }}, {{ Number(form.lat).toFixed(5) }}
@@ -435,7 +435,7 @@ onMounted(load)
 
 .addr-card {
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: 0;
   padding: 14px 16px;
   background: #fff;
   display: flex;
@@ -445,12 +445,12 @@ onMounted(load)
 }
 
 .addr-card:hover {
-  box-shadow: var(--shadow-sm);
+  box-shadow: none;
 }
 
 .addr-card--default {
   border-color: #bfe9d5;
-  background: linear-gradient(180deg, #f6fdf9, #fff);
+  background: var(--ok-soft);
 }
 
 .addr-card__head {

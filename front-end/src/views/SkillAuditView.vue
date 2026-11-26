@@ -23,16 +23,11 @@
           <option value="3">已驳回</option>
           <option value="">全部状态</option>
         </select>
-        <select v-model="query.categoryId" class="select input--inline">
-          <option value="">全部类目</option>
-          <option v-for="cat in categories" :key="cat.id" :value="String(cat.id)">
-            {{ cat.categoryName }}
-          </option>
-        </select>
+        <CategoryCascader v-model="query.categoryId" all-label="全部类目" />
         <input
           v-model.trim="query.keyword"
           class="input input--inline"
-          placeholder="技能标题关键字"
+          placeholder="标题 / 描述 / 类目"
           @keyup.enter="search"
         />
         <button class="btn btn--ghost" @click="search">查询</button>
@@ -204,6 +199,7 @@
 <script setup>
 import { onMounted, reactive, ref } from 'vue'
 import AppModal from '../components/AppModal.vue'
+import CategoryCascader from '../components/CategoryCascader.vue'
 import PaginationBar from '../components/PaginationBar.vue'
 import { listEnabledCategories } from '../api/category'
 import { auditSkill, getAuditTrail, pageAuditSkills } from '../api/skill'
@@ -219,7 +215,7 @@ const total = ref(0)
 const pageNum = ref(1)
 const pageSize = ref(10)
 // 默认只看待审核：审核页最常见的用法就是「把 0 的都处理掉」
-const query = reactive({ status: '0', categoryId: '', keyword: '' })
+const query = reactive({ status: '0', categoryId: null, keyword: '' })
 
 const rejectVisible = ref(false)
 const rejectTarget = ref(null)
@@ -344,7 +340,7 @@ onMounted(() => {
   font-size: 12px;
   color: var(--danger);
   background: var(--danger-soft);
-  border-radius: 6px;
+  border-radius: 0;
   padding: 2px 7px;
   display: inline-block;
   max-width: 320px;
@@ -386,7 +382,7 @@ onMounted(() => {
   font-size: 12.5px;
   color: var(--danger);
   background: var(--danger-soft);
-  border-radius: 6px;
+  border-radius: 0;
   padding: 5px 9px;
   line-height: 1.6;
 }

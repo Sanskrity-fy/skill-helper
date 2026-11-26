@@ -252,7 +252,7 @@ onMounted(reloadAll)
 .avatar {
   width: 46px;
   height: 46px;
-  border-radius: 50%;
+  border-radius: 0;
   object-fit: cover;
   background: var(--brand-soft);
   flex: 0 0 46px;
@@ -273,7 +273,7 @@ onMounted(reloadAll)
 
 .skill-card {
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: 0;
   background: #fff;
   display: flex;
   flex-direction: column;
@@ -282,13 +282,13 @@ onMounted(reloadAll)
 }
 
 .skill-card:hover {
-  box-shadow: var(--shadow-md);
+  box-shadow: none;
   border-color: #cfdaf6;
 }
 
 .skill-card__cover {
   height: 130px;
-  background: linear-gradient(135deg, #eef3ff, #f7f9ff);
+  background: var(--brand-soft);
   display: grid;
   place-items: center;
   overflow: hidden;
@@ -354,7 +354,7 @@ onMounted(reloadAll)
 .comment__avatar {
   width: 34px;
   height: 34px;
-  border-radius: 50%;
+  border-radius: 0;
   object-fit: cover;
   background: var(--brand-soft);
   flex: 0 0 34px;
@@ -387,7 +387,7 @@ onMounted(reloadAll)
 .comment__reply {
   margin-top: 4px;
   padding: 8px 10px;
-  border-radius: 8px;
+  border-radius: 0;
   background: var(--brand-soft);
   font-size: 12.5px;
   color: var(--brand-dark);

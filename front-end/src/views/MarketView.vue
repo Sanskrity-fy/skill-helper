@@ -17,12 +17,7 @@
       </div>
 
       <div class="row" style="margin-bottom: 16px">
-        <select v-model="query.categoryId" class="select input--inline">
-          <option value="">全部类目</option>
-          <option v-for="cat in categories" :key="cat.id" :value="String(cat.id)">
-            {{ cat.categoryName }}
-          </option>
-        </select>
+        <CategoryCascader v-model="query.categoryId" all-label="全部类目" />
         <select v-model="query.sort" class="select input--inline">
           <option value="">默认排序（最新）</option>
           <option value="priceAsc">价格从低到高</option>
@@ -33,7 +28,7 @@
         <input
           v-model.trim="query.keyword"
           class="input input--inline"
-          placeholder="搜索标题或服务描述"
+          placeholder="搜索标题、描述或类目"
           style="min-width: 220px"
           @keyup.enter="search"
         />
@@ -211,9 +206,9 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import AppModal from '../components/AppModal.vue'
+import CategoryCascader from '../components/CategoryCascader.vue'
 import PaginationBar from '../components/PaginationBar.vue'
 import StarRating from '../components/StarRating.vue'
-import { listEnabledCategories } from '../api/category'
 import { pageMarketSkills } from '../api/skill'
 import { createOrder } from '../api/order'
 import { listAddresses } from '../api/address'
@@ -224,7 +219,6 @@ import { toast, toastError } from '../utils/toast'
 const router = useRouter()
 
 const rows = ref([])
-const categories = ref([])
 const loading = ref(false)
 const total = ref(0)
 const pageNum = ref(1)
@@ -268,14 +262,6 @@ const subtotal = computed(() => {
   return (price * count).toFixed(2)
 })
 
-async function loadCategories() {
-  try {
-    categories.value = (await listEnabledCategories()) ?? []
-  } catch (e) {
-    toastError(e, '类目列表加载失败')
-  }
-}
-
 async function load() {
   loading.value = true
   try {
@@ -303,7 +289,7 @@ function search() {
 }
 
 function reset() {
-  query.categoryId = ''
+  query.categoryId = null
   query.keyword = ''
   query.sort = ''
   search()
@@ -378,7 +364,6 @@ function goOrders() {
 }
 
 onMounted(() => {
-  loadCategories()
   loadAddresses()
   load()
 })
@@ -393,7 +378,7 @@ onMounted(() => {
 
 .skill-card {
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: 0;
   background: #fff;
   display: flex;
   flex-direction: column;
@@ -402,13 +387,13 @@ onMounted(() => {
 }
 
 .skill-card:hover {
-  box-shadow: var(--shadow-md);
+  box-shadow: none;
   border-color: #cfdaf6;
 }
 
 .skill-card__cover {
   height: 150px;
-  background: linear-gradient(135deg, #eef3ff, #f7f9ff);
+  background: var(--brand-soft);
   display: grid;
   place-items: center;
   overflow: hidden;

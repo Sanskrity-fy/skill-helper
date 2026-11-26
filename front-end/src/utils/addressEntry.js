@@ -15,21 +15,18 @@ export const ADDRESS_MODES = {
   receive: {
     mode: 'receive',
     title: '收货地址',
-    icon: '📦',
     intro: '下单时默认使用这里的「默认地址」。',
     empty: '还没有收货地址。新增第一条会自动设为默认。'
   },
   send: {
     mode: 'send',
     title: '送货地址',
-    icon: '🚚',
     intro: '接单后按这里的「默认地址」发货或上门服务。',
     empty: '还没有送货地址。新增第一条会自动设为默认。'
   },
   generic: {
     mode: 'generic',
     title: '地址',
-    icon: '📍',
     intro: '账号下的地址簿，默认地址会在下单/接单时被优先带出。',
     empty: '还没有地址。新增第一条会自动设为默认。'
   }

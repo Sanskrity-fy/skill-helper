@@ -1,6 +1,5 @@
 <template>
   <div class="card" style="max-width: 560px; margin: 40px auto; text-align: center">
-    <div style="font-size: 40px">🧭</div>
     <h2 class="card__title" style="margin-top: 10px">页面不存在</h2>
     <p class="card__desc" style="margin-top: 8px">
       路径 <code>{{ route.fullPath }}</code> 没有对应的页面。

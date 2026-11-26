@@ -70,7 +70,7 @@ const paid = computed(() => Boolean(result.value?.paid))
 const stateIcon = computed(() => {
   if (!outTradeNo.value) return '❓'
   if (paid.value) return '✅'
-  return checking.value ? '⏳' : '🕓'
+  return checking.value ? '···' : ''
 })
 
 const stateTitle = computed(() => {

@@ -53,4 +53,13 @@ public interface TSkillCategoryMapper {
 
     /** 查全部启用中的类目（卖家发布技能时选类目用，按 sort 升序） */
     List<TSkillCategoryVo> selectEnabledList();
+
+    /**
+     * 查全部「未删除」类目（不筛 status）。
+     *
+     * 只用于在服务端把某个类目展开成「自身 + 全部后代」的 id 列表：
+     * 即使是禁用类目，它下面也可能挂着历史技能，筛选时不能把它从树里剪掉，
+     * 否则「选父类目」会漏掉后代里的技能。
+     */
+    List<TSkillCategoryVo> selectAllNotDeleted();
 }

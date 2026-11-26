@@ -1,11 +1,11 @@
 <template>
   <div class="auth">
     <aside class="auth__aside">
-      <div class="brand brand--light">
+      <div class="brand">
         <span class="brand__mark">SH</span>
         <div class="brand__text">
-          <strong style="color: #fff">skill-helper</strong>
-          <small style="color: #7d89a4">微服务技能交易平台</small>
+          <strong>skill-helper</strong>
+          <small>微服务技能交易平台</small>
         </div>
       </div>
       <h2>技能供需两端,在一个平台里完成交易</h2>
@@ -13,9 +13,9 @@
         客户下单购买技能服务,服务商发布技能并交付<br />
       </p>
       <div class="auth__points">
-        <div class="auth__point"><span>①</span><span><b>校园内技能交换、闲置流转，和同校同学交易，安全靠谱，省心放心</b></span></div>
-        <div class="auth__point"><span>②</span><span><b>发挥你的特长变现，课业辅导、设计、编程技能都能上架，把能力变成收入</b></span></div>
-        <div class="auth__point"><span>③</span><span><b>轻松淘学长学姐好物，找学习帮手，打造属于我们自己的校园互助交易空间</b></span></div>
+        <div class="auth__point"><b>校园内技能交换、闲置流转，和同校同学交易，安全靠谱，省心放心</b></div>
+        <div class="auth__point"><b>发挥你的特长变现，课业辅导、设计、编程技能都能上架，把能力变成收入</b></div>
+        <div class="auth__point"><b>轻松淘学长学姐好物，找学习帮手，打造属于我们自己的校园互助交易空间</b></div>
       </div>
     </aside>
 
@@ -342,7 +342,7 @@ onMounted(loadCaptcha)
   height: 40px;
   padding: 0;
   border: 1px solid var(--line);
-  border-radius: 9px;
+  border-radius: 0;
   background: #fff;
   cursor: pointer;
   overflow: hidden;

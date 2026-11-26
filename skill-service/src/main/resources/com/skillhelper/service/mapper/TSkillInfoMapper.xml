@@ -99,10 +99,19 @@
     <sql id="skillPageWhere">
         is_deleted = 0
         AND user_id = #{userId}
-        <if test="categoryId != null">AND category_id = #{categoryId}</if>
+        <if test="categoryIds != null and categoryIds.size() > 0">
+            AND category_id IN
+            <foreach collection="categoryIds" item="cid" open="(" separator="," close=")">#{cid}</foreach>
+        </if>
         <if test="status != null">AND status = #{status}</if>
         <if test="keyword != null and keyword != ''">
-            AND skill_title LIKE CONCAT('%', #{keyword}, '%')
+            AND (skill_title LIKE CONCAT('%', #{keyword}, '%')
+                 OR skill_desc LIKE CONCAT('%', #{keyword}, '%')
+                 <if test="keywordCategoryIds != null and keywordCategoryIds.size() > 0">
+                     OR category_id IN
+                     <foreach collection="keywordCategoryIds" item="kcid" open="(" separator="," close=")">#{kcid}</foreach>
+                 </if>
+            )
         </if>
     </sql>
 
@@ -126,10 +135,19 @@
     <!-- 审核列表的条件片段：与卖家列表唯一的差别是「没有 user_id」 -->
     <sql id="skillAuditWhere">
         is_deleted = 0
-        <if test="categoryId != null">AND category_id = #{categoryId}</if>
+        <if test="categoryIds != null and categoryIds.size() > 0">
+            AND category_id IN
+            <foreach collection="categoryIds" item="cid" open="(" separator="," close=")">#{cid}</foreach>
+        </if>
         <if test="status != null">AND status = #{status}</if>
         <if test="keyword != null and keyword != ''">
-            AND skill_title LIKE CONCAT('%', #{keyword}, '%')
+            AND (skill_title LIKE CONCAT('%', #{keyword}, '%')
+                 OR skill_desc LIKE CONCAT('%', #{keyword}, '%')
+                 <if test="keywordCategoryIds != null and keywordCategoryIds.size() > 0">
+                     OR category_id IN
+                     <foreach collection="keywordCategoryIds" item="kcid" open="(" separator="," close=")">#{kcid}</foreach>
+                 </if>
+            )
         </if>
     </sql>
 
@@ -174,10 +192,24 @@
         AND s.status = 1
         AND c.status = 1
         AND c.is_deleted = 0
-        <if test="categoryId != null">AND s.category_id = #{categoryId}</if>
+        <if test="categoryIds != null and categoryIds.size() > 0">
+            AND s.category_id IN
+            <foreach collection="categoryIds" item="cid" open="(" separator="," close=")">#{cid}</foreach>
+        </if>
+        <!--
+          关键词不只匹配标题/描述，还匹配「类目名命中的整棵子树」。
+          原因：类目是多层的（游戏类 → 三角洲行动 → 跑刀），用户在搜索框里
+          输入「三角洲行动」时期望的是这一类下的全部技能，而不只是标题里
+          恰好含这几个字的技能。命中的类目子树 id 由 Service 预先算好传进来。
+        -->
         <if test="keyword != null and keyword != ''">
             AND (s.skill_title LIKE CONCAT('%', #{keyword}, '%')
-                 OR s.skill_desc LIKE CONCAT('%', #{keyword}, '%'))
+                 OR s.skill_desc LIKE CONCAT('%', #{keyword}, '%')
+                 <if test="keywordCategoryIds != null and keywordCategoryIds.size() > 0">
+                     OR s.category_id IN
+                     <foreach collection="keywordCategoryIds" item="kcid" open="(" separator="," close=")">#{kcid}</foreach>
+                 </if>
+            )
         </if>
     </sql>
 

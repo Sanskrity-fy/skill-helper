@@ -12,12 +12,7 @@
       </div>
 
       <div class="row" style="margin-bottom: 14px">
-        <select v-model="query.categoryId" class="select input--inline">
-          <option value="">全部类目</option>
-          <option v-for="cat in categories" :key="cat.id" :value="String(cat.id)">
-            {{ cat.categoryName }}
-          </option>
-        </select>
+        <CategoryCascader v-model="query.categoryId" all-label="全部类目" />
         <select v-model="query.status" class="select input--inline">
           <option value="">全部状态</option>
           <option v-for="opt in SKILL_STATUS_OPTIONS" :key="opt.value" :value="String(opt.value)">
@@ -27,7 +22,7 @@
         <input
           v-model.trim="query.keyword"
           class="input input--inline"
-          placeholder="技能标题关键字"
+          placeholder="标题 / 描述 / 类目"
           @keyup.enter="search"
         />
         <button class="btn btn--ghost" @click="search">查询</button>
@@ -137,12 +132,11 @@
       <form @submit.prevent="save">
         <div class="field">
           <label class="field__label">类目<span class="req">*</span></label>
-          <select v-model="form.categoryId" class="select">
-            <option value="">请选择类目（来自 /service/category/list）</option>
-            <option v-for="cat in categories" :key="cat.id" :value="cat.id">
-              {{ cat.categoryName }}
-            </option>
-          </select>
+          <CategoryCascader
+            v-model="form.categoryId"
+            :all-label="null"
+            placeholder="请选择类目"
+          />
           <span class="field__hint">
             只能选启用中的类目；后端还会再校验一次「类目存在且未禁用」
           </span>
@@ -235,6 +229,7 @@
 <script setup>
 import { onMounted, reactive, ref } from 'vue'
 import AppModal from '../components/AppModal.vue'
+import CategoryCascader from '../components/CategoryCascader.vue'
 import PaginationBar from '../components/PaginationBar.vue'
 import { listEnabledCategories } from '../api/category'
 import {
@@ -257,7 +252,7 @@ const uploading = ref(false)
 const total = ref(0)
 const pageNum = ref(1)
 const pageSize = ref(10)
-const query = reactive({ categoryId: '', status: '', keyword: '' })
+const query = reactive({ categoryId: null, status: '', keyword: '' })
 
 const modalVisible = ref(false)
 const editing = ref(false)
@@ -266,7 +261,7 @@ const recoverId = ref('')
 
 const emptyForm = () => ({
   id: null,
-  categoryId: '',
+  categoryId: null,
   skillTitle: '',
   skillDesc: '',
   deliverContent: '',
@@ -316,7 +311,7 @@ function search() {
 }
 
 function resetQuery() {
-  query.categoryId = ''
+  query.categoryId = null
   query.status = ''
   query.keyword = ''
   search()
@@ -402,7 +397,7 @@ async function save() {
   saving.value = true
   try {
     const payload = {
-      categoryId: Number(form.categoryId),
+      categoryId: form.categoryId,
       skillTitle: form.skillTitle,
       skillDesc: form.skillDesc || null,
       deliverContent: form.deliverContent || null,
@@ -488,7 +483,7 @@ onMounted(() => {
   width: 120px;
   height: 120px;
   object-fit: cover;
-  border-radius: 10px;
+  border-radius: 0;
   border: 1px solid var(--line);
 }
 
@@ -498,7 +493,7 @@ onMounted(() => {
   font-size: 12px;
   color: var(--danger);
   background: var(--danger-soft);
-  border-radius: 6px;
+  border-radius: 0;
   padding: 2px 7px;
   display: inline-block;
   max-width: 320px;

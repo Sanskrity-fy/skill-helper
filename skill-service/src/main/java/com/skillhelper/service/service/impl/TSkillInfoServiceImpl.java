@@ -27,6 +27,7 @@ import com.skillhelper.service.mapper.TSkillAuditLogMapper;
 import com.skillhelper.service.mapper.TSkillCategoryMapper;
 import com.skillhelper.service.mapper.TSkillFavoriteMapper;
 import com.skillhelper.service.mapper.TSkillInfoMapper;
+import com.skillhelper.service.service.TSkillCategoryService;
 import com.skillhelper.service.service.TSkillInfoService;
 import com.skillhelper.service.vo.PageVo;
 import com.skillhelper.service.vo.TSkillAuditLogVo;
@@ -84,6 +85,14 @@ public class TSkillInfoServiceImpl implements TSkillInfoService {
     private TSkillInfoMapper skillInfoMapper;
     @Resource
     private TSkillCategoryMapper categoryMapper;
+
+    /**
+     * 类目层级展开（把选中的类目变成「自身 + 全部后代」的 id 列表）。
+     * 放在 CategoryService 里而不是在这里重复写 BFS，是为了让「类目树怎么算」
+     * 只有一处实现 —— 将来加「多选类目」「类目统计」时都能复用。
+     */
+    @Resource
+    private TSkillCategoryService categoryService;
     @Resource
     private TSkillAuditLogMapper auditLogMapper;
     @Resource
@@ -243,11 +252,16 @@ public class TSkillInfoServiceImpl implements TSkillInfoService {
         long offset = (num - 1) * size;
         String kw = (keyword == null || keyword.isBlank()) ? null : keyword.trim();
 
+        // 类目按「子树」筛选：选中父类目时把整棵子树都算进来，否则看起来像筛选失效
+        List<Long> categoryIds = categoryService.listSelfAndDescendantIds(categoryId);
+        // 关键词若命中某个类目名，就把该类目整棵子树也算进命中范围
+        List<Long> kwCategoryIds = categoryService.listIdsByNameKeywordWithDescendants(kw);
+
         PageVo<TSkillInfoVo> pageVo = new PageVo<>();
-        List<TSkillInfoVo> records = skillInfoMapper.selectSkillPage(offset, size, userId, categoryId, status, kw);
+        List<TSkillInfoVo> records = skillInfoMapper.selectSkillPage(offset, size, userId, categoryIds, status, kw, kwCategoryIds);
         fillStatusDesc(records);
         pageVo.setRecords(records);
-        pageVo.setTotal(skillInfoMapper.selectSkillTotal(userId, categoryId, status, kw));
+        pageVo.setTotal(skillInfoMapper.selectSkillTotal(userId, categoryIds, status, kw, kwCategoryIds));
         pageVo.setPageNum(num);
         pageVo.setPageSize(size);
         return pageVo;
@@ -325,11 +339,16 @@ public class TSkillInfoServiceImpl implements TSkillInfoService {
         long offset = (num - 1) * size;
         String kw = (keyword == null || keyword.isBlank()) ? null : keyword.trim();
 
+        // 同上：类目筛选按子树展开
+        List<Long> categoryIds = categoryService.listSelfAndDescendantIds(categoryId);
+        // 关键词命中类目名时，把该类目整棵子树也算进命中范围
+        List<Long> kwCategoryIds = categoryService.listIdsByNameKeywordWithDescendants(kw);
+
         PageVo<TSkillInfoVo> pageVo = new PageVo<>();
-        List<TSkillInfoVo> records = skillInfoMapper.selectAuditPage(offset, size, categoryId, status, kw);
+        List<TSkillInfoVo> records = skillInfoMapper.selectAuditPage(offset, size, categoryIds, status, kw, kwCategoryIds);
         fillStatusDesc(records);
         pageVo.setRecords(records);
-        pageVo.setTotal(skillInfoMapper.selectAuditTotal(categoryId, status, kw));
+        pageVo.setTotal(skillInfoMapper.selectAuditTotal(categoryIds, status, kw, kwCategoryIds));
         pageVo.setPageNum(num);
         pageVo.setPageSize(size);
         return pageVo;
@@ -367,7 +386,16 @@ public class TSkillInfoServiceImpl implements TSkillInfoService {
         // 只认四种取值，其它一律当默认排序（排序字段绝不能由前端直接拼进 SQL）
         String order = normalizeSort(sort);
 
-        List<TSkillMarketVo> records = skillInfoMapper.selectMarketPage(offset, size, categoryId, kw, order);
+        // 类目按子树筛选：选「游戏类」应该带出它下面 三角洲行动 / 跑刀 的技能
+        List<Long> categoryIds = categoryService.listSelfAndDescendantIds(categoryId);
+        /*
+         * 关键词也参与类目匹配：用户搜「三角洲行动」时，期望的是这一类下的全部技能，
+         * 而技能标题未必含这几个字（比如叫「跑刀老手」）。
+         * 所以把「类目名命中的类目 + 其整棵子树」也并进关键词的命中范围。
+         */
+        List<Long> kwCategoryIds = categoryService.listIdsByNameKeywordWithDescendants(kw);
+
+        List<TSkillMarketVo> records = skillInfoMapper.selectMarketPage(offset, size, categoryIds, kw, kwCategoryIds, order);
         if (records == null) {
             records = List.of();
         }
@@ -375,7 +403,7 @@ public class TSkillInfoServiceImpl implements TSkillInfoService {
 
         PageVo<TSkillMarketVo> pageVo = new PageVo<>();
         pageVo.setRecords(records);
-        pageVo.setTotal(skillInfoMapper.selectMarketTotal(categoryId, kw));
+        pageVo.setTotal(skillInfoMapper.selectMarketTotal(categoryIds, kw, kwCategoryIds));
         pageVo.setPageNum(num);
         pageVo.setPageSize(size);
         return pageVo;

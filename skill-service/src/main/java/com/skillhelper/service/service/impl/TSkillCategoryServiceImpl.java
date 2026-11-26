@@ -14,7 +14,15 @@ import org.springframework.beans.BeanUtils;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
+import java.util.ArrayDeque;
+import java.util.Collection;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * @author FY
@@ -150,5 +158,83 @@ public class TSkillCategoryServiceImpl implements TSkillCategoryService {
     @Override
     public List<TSkillCategoryVo> listEnabledCategories() {
         return categoryMapper.selectEnabledList();
+    }
+
+    @Override
+    public List<Long> listSelfAndDescendantIds(Long categoryId) {
+        if (categoryId == null) {
+            return null;
+        }
+        return collectSubtree(categoryMapper.selectAllNotDeleted(), List.of(categoryId));
+    }
+
+    @Override
+    public List<Long> listIdsByNameKeywordWithDescendants(String keyword) {
+        if (keyword == null || keyword.isBlank()) {
+            return null;
+        }
+        String kw = keyword.trim().toLowerCase();
+        List<TSkillCategoryVo> all = categoryMapper.selectAllNotDeleted();
+
+        List<Long> hits = new ArrayList<>();
+        for (TSkillCategoryVo c : all) {
+            if (c.getCategoryName() != null && c.getCategoryName().toLowerCase().contains(kw)) {
+                hits.add(c.getId());
+            }
+        }
+        // 一个类目都没命中：说明关键词跟类目无关，只按标题/描述过滤即可
+        if (hits.isEmpty()) {
+            return null;
+        }
+        return collectSubtree(all, hits);
+    }
+
+    /**
+     * 从若干起点出发，收集「起点 + 全部后代」的 id 并集。
+     *
+     * 一次性把全部未删除类目取回来在内存里建父子索引：
+     * 类目是运营维护的字典表（几十到几百行、几乎不变），
+     * 比逐层递归查库（每层一次 SQL）快得多；visited 集合顺带兜住脏数据里的环
+     * （A 的父是 B、B 的父是 A），不会无限递归。
+     */
+    private List<Long> collectSubtree(List<TSkillCategoryVo> all, Collection<Long> roots) {
+        Set<Long> existingIds = new HashSet<>();
+        for (TSkillCategoryVo c : all) {
+            existingIds.add(c.getId());
+        }
+
+        Map<Long, List<Long>> childrenOf = new HashMap<>();
+        for (TSkillCategoryVo c : all) {
+            Long pid = c.getParentId() == null ? ROOT_PARENT_ID : c.getParentId();
+            /*
+             * 父节点不存在（被物理删除、或建类目时 parent_id 就填错了）时，把这个节点当根处理。
+             *
+             * 不这么做的话，这棵子树会从 childrenOf 里彻底消失 ——
+             * 无论从哪个起点做 BFS 都走不到它。
+             * 现实里遇到过：某类目 parent_id 指向一个根本不存在的 id，
+             * 结果它和它的子类目在界面上完全看不见，排查半天以为是前端 bug。
+             */
+            if (!ROOT_PARENT_ID.equals(pid) && !existingIds.contains(pid)) {
+                pid = ROOT_PARENT_ID;
+            }
+            childrenOf.computeIfAbsent(pid, k -> new ArrayList<>()).add(c.getId());
+        }
+
+        List<Long> result = new ArrayList<>();
+        Set<Long> visited = new HashSet<>();
+        Deque<Long> queue = new ArrayDeque<>(roots);
+
+        while (!queue.isEmpty()) {
+            Long current = queue.poll();
+            if (!visited.add(current)) {
+                continue;
+            }
+            result.add(current);
+            List<Long> children = childrenOf.get(current);
+            if (children != null) {
+                queue.addAll(children);
+            }
+        }
+        return result;
     }
 }

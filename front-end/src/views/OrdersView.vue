@@ -689,7 +689,7 @@ onMounted(() => {
 <style scoped>
 .order-card {
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: 0;
   background: #fff;
   padding: 12px 16px;
 }
@@ -747,7 +747,7 @@ onMounted(() => {
 
 .suborder {
   border: 1px dashed var(--line);
-  border-radius: 10px;
+  border-radius: 0;
   padding: 8px 12px;
   background: #fcfcfd;
 }
@@ -778,7 +778,7 @@ onMounted(() => {
   margin-top: 14px;
   padding: 10px 12px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 0;
   background: #fafbfc;
   font-size: 13px;
   display: flex;
@@ -794,7 +794,7 @@ onMounted(() => {
 
 .detail-sub {
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 0;
   padding: 10px 12px;
   margin-bottom: 10px;
 }

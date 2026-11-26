@@ -76,4 +76,16 @@
         WHERE is_deleted = 0 AND status = 1
         ORDER BY sort ASC, id ASC
     </select>
+
+    <!--
+      全部未删除类目（不筛 status）。
+      只用于在服务端把「选中的类目」展开成整棵子树 —— 禁用类目下仍可能有历史技能，
+      从树里剪掉它们会让「选父类目」漏数据，所以这里不能加 status = 1。
+    -->
+    <select id="selectAllNotDeleted" resultType="com.skillhelper.service.vo.TSkillCategoryVo">
+        SELECT id, category_name, parent_id, sort, status, is_deleted
+        FROM t_skill_category
+        WHERE is_deleted = 0
+        ORDER BY sort ASC, id ASC
+    </select>
 </mapper>
