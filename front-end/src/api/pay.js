@@ -10,6 +10,23 @@ import { http } from './request'
 export const createPay = (orderNo) => http.post('/pay/alipay/create', { orderNo })
 
 /**
+ * 支付宝沙箱是否已配置完整（返回 true/false）。
+ *
+ * 用于决定订单页要不要显示「支付宝沙箱支付」按钮：
+ * 沙箱密钥失效（用公开 demo 的 appid 时对方一重置就废）或没配时，
+ * 与其让用户点了才看到报错，不如只留「模拟支付」一条路。
+ */
+export const getAlipayReady = () => http.get('/pay/alipay/ready')
+
+/**
+ * 模拟支付（任务书约定：「支付环节采用模拟支付」）。
+ *
+ * 后端走的是和支付宝完全相同的落库与状态流转（写 t_pay_record + 投递支付结果），
+ * 只是跳过向支付宝下单和验签。调用成功后订单立即变成「已支付」。
+ */
+export const mockPay = (orderNo) => http.post('/pay/mock/pay', { orderNo })
+
+/**
  * 主动查询支付结果：{ orderNo } 或 { outTradeNo }
  *
  * 本地开发时支付宝的异步通知到不了（notify_url 需要公网），

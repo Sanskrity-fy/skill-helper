@@ -47,4 +47,27 @@ public interface AlipayPayService {
      * @param outTradeNo 支付流水号（二选一，优先级更高）
      */
     PayQueryVo queryPay(String orderNo, String outTradeNo);
+    /**
+     * 支付宝沙箱是否已配置完整（app-id / private-key / alipay-public-key 都在）。
+     *
+     * 前端据此决定要不要显示「支付宝沙箱支付」入口 —— 沙箱没配或已失效时，
+     * 与其让用户点了报错，不如只留「模拟支付」一条路。
+     */
+    boolean isAlipayReady();
+
+    /**
+     * 模拟支付（任务书要求「支付环节采用模拟支付」）。
+     *
+     * 【为什么不直接改数据库】
+     *   它和支付宝支付走的是**同一套**落库与状态流转：
+     *     订单 WAIT_PAY -> PAYING（markPaying，走 order 内部接口）
+     *     写一条 t_pay_record 支付流水（pay_type=2 表示模拟）
+     *     流水置为成功（markRecordPaid）
+     *     投递支付结果（publishResult：先 MQ，失败降级同步调 order）
+     *   区别只在于**跳过支付宝下单和验签**这一步。
+     *   这样「模拟」和「真实」在订单状态机、流水、日志上完全一致，
+     *   以后接入真实渠道不需要改任何下游逻辑。
+     */
+    void mockPay(String orderNo);
+
 }

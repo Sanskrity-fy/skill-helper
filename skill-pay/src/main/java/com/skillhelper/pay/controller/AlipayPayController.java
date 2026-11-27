@@ -10,6 +10,7 @@ import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -41,6 +42,17 @@ public class AlipayPayController {
 
     @Resource
     private AlipayPayService alipayPayService;
+
+    /**
+     * 支付宝沙箱是否已配置完整（免权限、需登录）。
+     *
+     * 前端在订单页据此决定要不要显示「支付宝沙箱支付」入口：
+     * 沙箱密钥失效 / 没配时只留「模拟支付」，避免用户点了才发现报错。
+     */
+    @GetMapping("/ready")
+    public Result<Boolean> ready() {
+        return Result.success(alipayPayService.isAlipayReady());
+    }
 
     /**
      * 发起支付：body = { orderNo }

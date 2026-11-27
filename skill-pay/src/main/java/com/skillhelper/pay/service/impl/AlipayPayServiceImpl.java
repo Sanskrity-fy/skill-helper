@@ -295,6 +295,59 @@ public class AlipayPayServiceImpl implements AlipayPayService {
         return userId;
     }
 
+    @Override
+    public boolean isAlipayReady() {
+        return alipayProperties.isReady();
+    }
+
+    @Override
+    public void mockPay(String orderNo) {
+        Long userId = currentUserId();
+        if (orderNo == null || orderNo.isBlank()) {
+            throw new BizException(ResultCode.PARAM_ERROR.getCode(), "订单号不能为空");
+        }
+
+        // 1. 订单归属与状态：与真实支付完全一致的校验，金额只认订单服务
+        OrderPayInfoVo order = fetchOrder(orderNo);
+        if (!userId.equals(order.getBuyerUserId())) {
+            throw new BizException(ResultCode.FORBIDDEN.getCode(), "只能为自己的订单付款");
+        }
+        if (order.getOrderStatus() == null || !PAYABLE_ORDER_STATUSES.contains(order.getOrderStatus())) {
+            throw new BizException(ResultCode.PARAM_ERROR.getCode(),
+                    "当前订单状态不能支付（订单状态="
+                            + com.skillhelper.common.Enum.OrderStatusEnum.descOf(order.getOrderStatus()) + "）");
+        }
+
+        // 2. 订单标为「支付中」（order 内部接口，幂等）
+        markPaying(orderNo);
+
+        // 3. 落一条支付流水。pay_type=2 表示模拟支付，与支付宝沙箱(1)区分开，
+        //    这样对账时能一眼看出哪些是真实渠道、哪些是本地演示
+        String tradeNo = "MOCK" + System.currentTimeMillis();
+        String outTradeNo = orderNo + "_MOCK_" + System.currentTimeMillis();
+        TPayRecord record = new TPayRecord();
+        record.setOrderNo(orderNo);
+        record.setOutTradeNo(outTradeNo);
+        record.setTradeNo(tradeNo);
+        record.setPayAmount(order.getPayAmount());
+        record.setPayStatus(0);
+        record.setPayType(2);
+        record.setIsDeleted(0);
+        record.setCreateTime(LocalDateTime.now());
+        record.setUpdateTime(LocalDateTime.now());
+        payRecordMapper.insert(record);
+
+        // 4. 流水置为成功（条件更新，重复调用只会成功一次）
+        markRecordPaid(record, tradeNo, "模拟支付：未接入真实支付渠道");
+
+        // 5. 投递支付结果：订单变成 PAID，并写 t_order_log 流水
+        publishResult(record, tradeNo, TRADE_SUCCESS,
+                "模拟支付（本地演示，任务书约定支付为模拟实现）", true);
+
+        log.info("模拟支付完成: orderNo={}, amount={}, tradeNo={}",
+                orderNo, order.getPayAmount(), tradeNo);
+    }
+
     private void requireAlipayReady() {
         if (!alipayProperties.isReady()) {
             throw new BizException(ResultCode.PARAM_ERROR.getCode(),

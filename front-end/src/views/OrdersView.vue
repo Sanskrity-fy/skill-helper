@@ -153,12 +153,31 @@
               <div class="row" style="gap: 8px">
                 <button class="btn--link" @click="openDetail(row)">详情</button>
                 <template v-if="row.payable">
-                  <button class="btn btn--sm" :disabled="payingNo === row.orderNo" @click="pay(row)">
-                    {{ payingNo === row.orderNo ? '跳转中…' : '去支付' }}
+                  <!-- 模拟支付是主路径：任务书约定支付为模拟实现，且不依赖外部沙箱可用性 -->
+                  <button
+                    class="btn btn--sm"
+                    :disabled="mockingNo === row.orderNo"
+                    @click="payMock(row)"
+                  >
+                    {{ mockingNo === row.orderNo ? '支付中…' : '模拟支付' }}
                   </button>
-                  <button class="btn--link" :disabled="queryingNo === row.orderNo" @click="queryResult(row)">
-                    {{ queryingNo === row.orderNo ? '查询中…' : '查询支付结果' }}
-                  </button>
+                  <!-- 支付宝沙箱只在配置完整时才出现，避免点了才报错 -->
+                  <template v-if="alipayReady">
+                    <button
+                      class="btn btn--sm btn--ghost"
+                      :disabled="payingNo === row.orderNo"
+                      @click="payAlipay(row)"
+                    >
+                      {{ payingNo === row.orderNo ? '跳转中…' : '支付宝沙箱支付' }}
+                    </button>
+                    <button
+                      class="btn--link"
+                      :disabled="queryingNo === row.orderNo"
+                      @click="queryResult(row)"
+                    >
+                      {{ queryingNo === row.orderNo ? '查询中…' : '查询支付结果' }}
+                    </button>
+                  </template>
                 </template>
                 <button
                   v-else-if="row.finishable"
@@ -406,7 +425,7 @@ import AppModal from '../components/AppModal.vue'
 import PaginationBar from '../components/PaginationBar.vue'
 import StarRating from '../components/StarRating.vue'
 import { finishOrder, finishSubOrder, getOrder, pageOrders, pageSoldSubOrders } from '../api/order'
-import { createPay, openAlipayCashier, queryPay } from '../api/pay'
+import { createPay, getAlipayReady, mockPay, openAlipayCashier, queryPay } from '../api/pay'
 import { pageMyComments, submitComment } from '../api/comment'
 import {
   FULFILL_FINISHABLE_STATUSES,
@@ -451,7 +470,10 @@ const pageSize = ref(10)
 const query = reactive({ status: '', fulfillStatus: '' })
 
 const payingNo = ref('')
+const mockingNo = ref('')
 const queryingNo = ref('')
+/** 支付宝沙箱是否可用：false 时只显示「模拟支付」 */
+const alipayReady = ref(false)
 const finishingNo = ref('')
 
 const detailVisible = ref(false)
@@ -584,7 +606,26 @@ function onPageChange(page, size) {
   load()
 }
 
-async function pay(row) {
+/**
+ * 模拟支付。
+ *
+ * 后端走的是和支付宝同一套状态流转（订单标支付中 -> 写支付流水 -> 投递支付结果），
+ * 只是跳过支付宝下单与验签，所以订单状态、流水、日志和真实支付完全一致。
+ */
+async function payMock(row) {
+  mockingNo.value = row.orderNo
+  try {
+    await mockPay(row.orderNo)
+    toast.success('支付成功（模拟支付）')
+    await load()
+  } catch (e) {
+    toastError(e, '模拟支付失败')
+  } finally {
+    mockingNo.value = ''
+  }
+}
+
+async function payAlipay(row) {
   payingNo.value = row.orderNo
   try {
     const payVo = await createPay(row.orderNo)
@@ -683,6 +724,14 @@ async function openDetailByNo(orderNo) {
 onMounted(() => {
   load()
   loadMyComments()
+  // 探测支付宝沙箱是否可用；失败就当作不可用（只保留模拟支付入口）
+  getAlipayReady()
+    .then((ready) => {
+      alipayReady.value = Boolean(ready)
+    })
+    .catch(() => {
+      alipayReady.value = false
+    })
 })
 </script>
 
