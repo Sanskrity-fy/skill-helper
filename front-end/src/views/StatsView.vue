@@ -1,5 +1,17 @@
 <template>
   <div class="stack">
+    <!--
+      打印 / 导出 PDF 时才显示的报表表头。
+      屏幕上 display:none（见 main.css 的 .print-only），
+      导出时纸张上却没有这行信息就没法说明「这份报表统计的是哪段时间」。
+    -->
+    <div class="print-only print-head">
+      <h1>平台运营数据报告</h1>
+      <p>
+        统计区间：{{ rangeLabel }}　|　数据截止：{{ overview?.statDate || '暂无采集数据' }}　|　生成时间：{{ generatedAt }}
+      </p>
+    </div>
+
     <!-- ==================== 工具条 ==================== -->
     <section class="card">
       <div class="card__head">
@@ -10,7 +22,7 @@
             用户 / 订单 / 技能三个域后汇总写入。区间含今天，今天的数据需要手动补采一次。
           </p>
         </div>
-        <div class="row">
+        <div class="row no-print">
           <select v-model.number="rangeDays" class="select input--inline" :disabled="loading">
             <option :value="7">近 7 天</option>
             <option :value="30">近 30 天</option>
@@ -21,11 +33,14 @@
           </button>
           <button
             v-if="canManage"
-            class="btn"
-            :disabled="collecting || loading"
+            class="btn btn--ghost"
+            :disabled="collecting || loading || exporting"
             @click="doCollect"
           >
             {{ collecting ? '采集中…' : '补采所选区间' }}
+          </button>
+          <button class="btn" :disabled="loading || exporting" @click="exportPdf">
+            {{ exporting ? '生成中…' : '导出 PDF' }}
           </button>
         </div>
       </div>
@@ -35,6 +50,12 @@
         <span class="tag tag--muted">{{ rangeLabel }}</span>
         <span v-if="collectedHint" class="tag tag--ok">{{ collectedHint }}</span>
       </div>
+
+      <!-- 导出说明：只在屏幕上显示，纸张上不需要 -->
+      <p class="field__hint no-print">
+        导出 PDF 会打开浏览器打印窗口，在「目标打印机」里选择「另存为 PDF」即可保存为
+        A4 文件；页面已针对打印排版（去掉侧边栏、图表按纸宽重排、卡片不跨页）。
+      </p>
 
       <div v-if="missingSources.length" class="alert alert--warn" style="margin-top: 12px">
         以下来源<strong>最近一次采集失败</strong>，对应指标不可信：{{
@@ -153,8 +174,9 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import EChart from '../components/EChart.vue'
+import { resizeAllCharts } from '../utils/chartRegistry'
 import { getStatOverview, getStatTrend, collectStat } from '../api/stat'
 import { listEnabledCategories } from '../api/category'
 import { useAuthStore } from '../store/auth'
@@ -179,6 +201,10 @@ const loading = ref(false)
 const collecting = ref(false)
 const collectedHint = ref('')
 const rangeDays = ref(30)
+/** 导出 PDF 期间为 true：禁用按钮，防止连点弹出多个打印窗口 */
+const exporting = ref(false)
+/** 报表表头上的生成时间，只在点导出时取一次（不能放 computed，否则每帧都变） */
+const generatedAt = ref('')
 
 const overview = ref(null)
 const orderRows = ref([]) // ORDER / ALL
@@ -532,6 +558,69 @@ async function doCollect() {
 }
 
 onMounted(loadAll)
+
+/* ==================================================================
+ * 导出 PDF
+ * ==================================================================
+ * 实现方式是「切到打印布局 → 让图表按新尺寸重绘 → 调浏览器打印」，
+ * 由用户在打印对话框里选「另存为 PDF」。为什么不引 jsPDF 之类的库，见 main.css 里的说明。
+ *
+ * 这条链路上有三个必须按顺序做的事，缺一个就会出错：
+ *   1. 先给 body 加 .printing，让侧边栏消失、并排图改单列；
+ *   2. 等两帧，确保浏览器已经把新布局算完（拿 v-if 刚渲染出来的节点尤其需要）；
+ *   3. 再调 resizeAllCharts()，否则 echarts 仍按屏幕宽度画布，纸上右侧会空一条白边。
+ */
+const PRINT_CLASS_HOLD_MS = 30_000
+
+function nextFrame() {
+  return new Promise((resolve) => requestAnimationFrame(() => resolve()))
+}
+
+async function exportPdf() {
+  if (exporting.value || loading.value) return
+  exporting.value = true
+  generatedAt.value = new Date().toLocaleString('zh-CN', { hour12: false })
+
+  // 幂等收尾：afterprint 与定时兜底可能都会调，谁先到算谁
+  let finished = false
+  const finish = () => {
+    if (finished) return
+    finished = true
+    window.removeEventListener('afterprint', finish)
+    document.body.classList.remove('printing')
+    // 布局恢复后要把图表也还原成屏幕尺寸，否则会一直停在打印时的宽度
+    nextFrame().then(() => resizeAllCharts())
+    exporting.value = false
+  }
+
+  window.addEventListener('afterprint', finish)
+
+  document.body.classList.add('printing')
+  try {
+    await nextFrame()
+    await nextFrame()
+    resizeAllCharts()
+    await nextFrame()
+    window.print()
+  } catch (e) {
+    toastError(e, '导出失败，请改用 Ctrl+P')
+    finish()
+    return
+  }
+
+  /*
+   * Chrome/Edge 的 print() 会一直阻塞到打印对话框关闭，afterprint 也一定会派发；
+   * 但个别浏览器（或弹窗被拦截时）可能不派发，那样 body 会永久停在 .printing 上，
+   * 页面看起来像侧边栏「消失」了。用一个较长的兜底定时器把它救回来。
+   * 取 30 秒是为了给用户足够时间在对话框里操作，不会提前打断。
+   */
+  setTimeout(finish, PRINT_CLASS_HOLD_MS)
+}
+
+onBeforeUnmount(() => {
+  // 路由切走时若还挂着打印样式，会污染下一次进入的页面
+  document.body.classList.remove('printing')
+})
 
 /**
  * 区间切换后重新取数。

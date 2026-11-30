@@ -10,7 +10,7 @@ spring:
         # 显式注册回环地址，与下面 server.address 保持一致，否则网关连不上
         ip: 127.0.0.1
   datasource:
-    url: jdbc:mysql://localhost:3306/ai_chat_db?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
+    url: jdbc:mysql://localhost:3306/rag_db?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
     username: ${db.username}
     password: ${db.password}
   data:
@@ -19,8 +19,14 @@ spring:
       port: 6379
       password: ${redis.password}
       database: 0
+  # Tomcat 默认 2MB 的 form post 上限不至于卡住聊天，但 max-http-form-post-size 用不上；
+  # 真正要放开的是 SSE：异步请求超时给到 3 分钟，否则一条长回答会被容器掐断。
+  mvc:
+    async:
+      request-timeout: 180000
   config:
     import: optional:application-dev-secret.yml
+
 # 只监听回环地址：本端口不对外暴露，只能被同机网关(8080)访问
 server:
   address: 127.0.0.1
@@ -31,3 +37,126 @@ mybatis-plus:
   type-aliases-package: com.skillhelper.rag.entity
   configuration:
     map-underscore-to-camel-case: true
+
+# =====================================================================================
+# 服务间调用
+# =====================================================================================
+skillhelper:
+  # skill-user 地址：留空走 Nacos 服务发现；本地不想起 Nacos 时可填 http://127.0.0.1:8081
+  # 用途只有一个：查当前用户的角色码，决定用三套系统提示词里的哪一套。
+  user-service-url:
+
+  # ===================================================================================
+  # AI 能力配置
+  # -----------------------------------------------------------------------------------
+  # 两个「模型通道」，刻意分开配置而不是共用一个 api-key：
+  #   1) chat      —— 对话大模型，用 DeepSeek。DeepSeek 只做对话，不提供 embedding 接口，
+  #                   所以向量化必须另找一家，这就是下面第二个通道存在的原因。
+  #   2) embedding —— 向量模型，任意 OpenAI 兼容 /v1/embeddings 的服务都行。
+  #
+  # 密钥不写在这里，写进 application-dev-secret.yml（该文件已在 .gitignore 里，不入库）：
+  #   ai:
+  #     chat-api-key: sk-xxxxxxxx          # https://platform.deepseek.com 申请
+  #     embedding-api-key: sk-yyyyyyyy     # 见下面 embedding.base-url 的候选服务
+  # 两个 key 任一为空时服务照常启动，只是 /rag/chat 会返回「未配置密钥」的提示，
+  # 管理端状态接口也能看出缺的是哪一个 —— 不要用「启动失败」来暴露配置缺失，
+  # 那会让整个服务连知识库管理页面都打不开。
+  # ===================================================================================
+  ai:
+    chat:
+      # DeepSeek 的 OpenAI 兼容端点。注意末尾不要带 /chat/completions，代码里自己拼
+      base-url: https://api.deepseek.com/v1
+      api-key: ${ai.chat-api-key:}
+      # deepseek-chat 是通用对话模型（V3），价格低、响应快，适合客服问答；
+      # deepseek-reasoner 会先输出思维链，回答慢且贵，客服场景不需要
+      model: deepseek-chat
+      # 客服场景要稳不要飘：0.3 让回答尽量贴着知识库，减少自说自话
+      temperature: 0.3
+      max-tokens: 1200
+      timeout-seconds: 90
+
+    embedding:
+      # ---------------------------------------------------------------------------
+      # 为什么不用 DeepSeek 做向量化：DeepSeek 官方只提供 chat/completions，
+      # 没有 embeddings 接口，所以向量化必须用别家的模型。这里做成
+      # 「OpenAI 协议兼容」的可配置地址，以下任意一家都能用，改地址和模型名即可：
+      #
+      #   ★ 阿里云百炼 DashScope（当前使用）
+      #     base-url: https://dashscope.aliyuncs.com/compatible-mode/v1
+      #     model:    text-embedding-v4     （默认 1024 维，与下面 dimension 一致）
+      #     免费额度 100 万 token / 开通后 90 天，整库向量化一次约 2 万 token
+      #
+      #   硅基流动
+      #     base-url: https://api.siliconflow.cn/v1
+      #     model:    BAAI/bge-m3
+      #
+      #   智谱开放平台
+      #     base-url: https://open.bigmodel.cn/api/paas/v4
+      #     model:    embedding-3
+      #
+      #   本地 Ollama（完全离线，bge-m3 约 1.2GB，答辩机器不给外网时用这个）
+      #     base-url: http://127.0.0.1:11434/v1     api-key 随便填非空字符串
+      #     model:    bge-m3
+      #
+      # 【换服务时必须 base-url 与 api-key 一起换】
+      # 各家签发的密钥是互不认的。实测踩过：拿阿里云百炼的 key 去请求硅基流动的地址，
+      # 对方只会回一句 code 30014 "Token is invalid."，看起来像密钥填错了，
+      # 实际是「key 和地址不是同一家」。判断方法：跑 /internal/rag/test，
+      # 它会打印 key 指纹（前 6 位 + 后 4 位 + 字符数）和上游返回的原始错误。
+      #
+      # 各家的 key 形态也不一样，别拿这个当唯一判据：
+      #   DeepSeek      sk- + 32 位，共 35 字符
+      #   阿里云百炼     sk-ws- 开头，含点号，约 116 字符（新版 Key 就是长这样）
+      #   硅基流动       sk- + 一长串字母数字
+      #
+      # 换模型后【必须】重建知识库（管理端「重建知识库」或 POST /rag/admin/ingest），
+      # 因为不同模型的向量空间不通用，混着存会让检索彻底失效。
+      # 代码已做保护：切片记录里存了 embedding_model，换模型后重建会自动全量重算。
+      # ---------------------------------------------------------------------------
+      base-url: https://dashscope.aliyuncs.com/compatible-mode/v1
+      api-key: ${ai.embedding-api-key:}
+      model: text-embedding-v4
+      # 必须和模型实际输出维度一致：text-embedding-v4 / bge-m3 默认都是 1024，
+      # text-embedding-3-small 是 1536。这个值会写进切片的 dim 字段，
+      # 检索时用它跳过维度不匹配的历史数据（换了模型但没重建时的保护）。
+      dimension: 1024
+      # 一次请求送多少条文本。
+      # 取 10 是因为阿里云百炼 text-embedding-v4 单次最多 10 行；
+      # 硅基流动 / Ollama 上限更宽，配大只是少发几次请求。
+      # 配大了也不会报错：遇到 400 会自动二分拆批重试（见 OpenAiCompatibleEmbeddingModel）。
+      batch-size: 10
+      timeout-seconds: 60
+
+    rag:
+      # ---------------- 切分参数 ----------------
+      # 每段目标长度（字符）。中文按字符切比较直观：500 字大约是一个完整小节的体量，
+      # 再大检索会变糊（一段里混了好几个主题），再小会把一条规则拆成两半。
+      segment-size: 500
+      # 相邻片段的重叠字符数，需求指定 150。
+      # 重叠的作用：一条规则经常跨段落（「如果……那么……」被切成两段），
+      # 留 150 字重叠能让每个片段都带上前后文，检索命中后模型读到的是完整语义。
+      overlap: 150
+
+      # ---------------- 检索参数 ----------------
+      # 取回多少条片段拼进提示词。4 条约 2000 字，够模型回答一个具体问题，
+      # 再多会让提示词变长、变贵，且噪声片段会干扰答案
+      top-k: 4
+      # 余弦相似度阈值：低于它的片段直接丢掉。
+      # 0.55 是经验值——低于它基本是「主题不相关但有几个词撞上了」的噪声。
+      # 阈值不是越高越好：调太高会出现「明明有相关知识却检索不到」，模型只能用常识瞎答。
+      min-score: 0.55
+      # 拼进提示词的片段正文总字数上限，超了就按分数从低到高裁掉，
+      # 防止 4 段都很长时把上下文撑爆
+      max-context-chars: 2600
+      # 带多少轮历史对话。多轮指代（「那它怎么退款」）需要上文，
+      # 但历史太长既费 token 又容易跑题，4 轮足够
+      history-rounds: 4
+
+      # ---------------- 知识库装载 ----------------
+      # 启动时若切片表是空的、且向量模型密钥已配置，就自动把 classpath:docs 下的文档
+      # 切分向量化灌库。答辩演示时不用记得先点一次「重建」
+      auto-ingest: true
+      # 文档目录。用 classpath 是为了打成 jar 部署后也能读到（file: 相对路径在 jar 里会失效）
+      docs-location: classpath:docs
+      # 文档改动后是否重新向量化已在库的文档：内容 md5 没变的切片会跳过，不会重复花钱
+      ingest-on-startup-force: false

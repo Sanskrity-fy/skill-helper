@@ -15,31 +15,62 @@ import java.time.LocalDateTime;
  * @project skill-helper
  * @fileName TRagDocInfo.java
  */
+
+/**
+ * RAG 知识文档元信息（t_rag_doc_info）。
+ *
+ * 一个实体对应「一份 md 文件」，不直接存正文——正文被切成片段放在
+ * {@link TRagDocChunk} 里。这张表只负责回答三个问题：
+ *   这份文档是谁、能被哪些角色检索到、整体向量化成没成功。
+ *
+ * 刻意不加 @TableLogic：全项目统一做法是显式写 is_deleted = 0，
+ * 混用两种软删风格会让「这条到底会不会被查出来」变成需要读实体才知道的事。
+ */
 @Data
 @TableName("t_rag_doc_info")
 public class TRagDocInfo {
-    /*主键id*/
+
+    /** 主键 */
     @TableId(type = IdType.AUTO)
     private Long id;
 
-    /*文档名称*/
+    /** 文档编码（唯一），取文件名去扩展名 */
+    private String docCode;
+
+    /** 文档展示名 */
     private String docName;
 
-    /*文档文件地址*/
-    private String docUrl;
+    /** 来源，如 classpath:docs/01-xxx.md */
+    private String docSource;
 
-    /*文档描述*/
+    /** 一句话说明 */
     private String docDesc;
 
-    /*状态(0待解析 1解析完成 2解析失败)*/
+    /** 文档类型：FAQ / 规则 / 手册 */
+    private String docType;
+
+    /** 可检索角色范围：ALL 或 customer,provider,admin 的逗号组合 */
+    private String roleScope;
+
+    /** 每次重新向量化 +1 */
+    private Integer version;
+
+    /** 正文汉字数 */
+    private Integer charCount;
+
+    /** 已成功向量化的切片数 */
+    private Integer chunkCount;
+
+    /** 0 待向量化 / 1 已完成 / 2 失败 */
     private Integer parseStatus;
 
-    /*逻辑删除(0 未删除 1 已删除)*/
+    /** 失败原因，仅 parseStatus=2 时有值 */
+    private String failReason;
+
+    /** 逻辑删除：0 未删除 / 1 已删除 */
     private Integer isDeleted;
 
-    /*创建时间*/
     private LocalDateTime createTime;
 
-    /*更新时间*/
     private LocalDateTime updateTime;
 }

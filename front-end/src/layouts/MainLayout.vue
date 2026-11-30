@@ -166,6 +166,13 @@
         </button>
       </template>
     </AppModal>
+
+    <!--
+      右下角悬浮的 AI 智能助手。
+      挂在 MainLayout 而不是 App.vue：只有这样它才【只在登录后的页面出现】。
+      登录页/注册页是独立路由，不在这个布局里，所以不会出现「还没登录就让人问 AI」。
+    -->
+    <AiChatWidget />
   </div>
 </template>
 
@@ -173,6 +180,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 import AppModal from '../components/AppModal.vue'
+import AiChatWidget from '../components/AiChatWidget.vue'
 import { useAuthStore } from '../store/auth'
 import { PERM, roleCodeLabel } from '../utils/constants'
 import { resolveAddressEntries, resolveAddressMode } from '../utils/addressEntry'
@@ -440,6 +448,12 @@ const navItems = computed(() => {
       title: '用户管理',
       permission: PERM.USER_MANAGE,
       to: { path: '/users' }
+    },
+    {
+      key: 'ai-knowledge',
+      title: 'AI 知识库',
+      permission: PERM.AI_MANAGE,
+      to: { path: '/ai-knowledge' }
     },
     { key: 'debug', title: '接口自检', to: { path: '/debug' } }
   )

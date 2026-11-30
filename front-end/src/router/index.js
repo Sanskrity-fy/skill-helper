@@ -187,6 +187,18 @@ const routes = [
         meta: { title: '用户管理', permission: PERM.USER_MANAGE, need: PERM.USER_MANAGE }
       },
       {
+        /*
+         * AI 知识库管理。
+         *
+         * 这里同样用懒加载（和 /stats 一个理由）：这一页虽然没引 echarts，
+         * 但它只有管理员能进，静态 import 会让客户/卖家白白下载一份自己永远看不到的代码。
+         */
+        path: 'ai-knowledge',
+        name: 'ai-knowledge',
+        component: () => import('../views/AiKnowledgeView.vue'),
+        meta: { title: 'AI 知识库', permission: PERM.AI_MANAGE, need: PERM.AI_MANAGE }
+      },
+      {
         path: 'debug',
         name: 'debug',
         component: DebugView,

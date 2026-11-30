@@ -12,6 +12,23 @@
     <modelVersion>4.0.0</modelVersion>
     <artifactId>skill-rag</artifactId>
 
+    <properties>
+        <!--
+            langchain4j 为什么固定在这一个版本、且只引两个包：
+
+            本模块只用 langchain4j 的「文档切分 + 向量存储抽象 + 大模型抽象」这几层，
+            不装任何官方 provider 适配器（OpenAI / DeepSeek / DashScope 一个都不装），因为：
+              1) 官方适配器会拖进 okhttp + retrofit + kotlin-stdlib 一整串传递依赖，
+                 本机 Maven 仓库是离线环境，多一个没缓存过的 jar 就直接编译不过；
+              2) 本项目要同时用「DeepSeek 对话」+「第三方向量模型」，写一层 OpenAI 兼容协议的
+                 轻量客户端（llm 包下三个类）反而更小更可控，换 provider 只改 yml 的 base-url。
+
+            版本必须严格一致：langchain4j 1.1.0 依赖 langchain4j-core 1.1.0，
+            混用 0.34.0 与 1.x 会在运行期抛 NoSuchMethodError（不是编译期报错，很难查）。
+        -->
+        <langchain4j.version>1.1.0</langchain4j.version>
+    </properties>
+
     <dependencies>
         <dependency>
             <groupId>com.skillhelper</groupId>
@@ -23,25 +40,36 @@
             <artifactId>spring-boot-starter-web</artifactId>
         </dependency>
 
-        <!--nacos注册发现-->
+        <!-- nacos 注册发现 -->
         <dependency>
             <groupId>com.alibaba.cloud</groupId>
             <artifactId>spring-cloud-starter-alibaba-nacos-discovery</artifactId>
         </dependency>
 
-        <!--feign-->
+        <!--
+            Feign：查「当前用户的角色码」用。
+            角色数据在 user_db，RAG 服务不该直连别人的库，只能走 skill-user 的 /internal/auth/{id}。
+        -->
         <dependency>
             <groupId>org.springframework.cloud</groupId>
             <artifactId>spring-cloud-starter-openfeign</artifactId>
         </dependency>
+        <!--
+            必须显式引入 loadbalancer：Spring Cloud 2023 起 openfeign 不再自带负载均衡实现，
+            缺了它 Feign 客户端在运行期会报 "No Feign Client for loadBalancing defined"。
+        -->
+        <dependency>
+            <groupId>org.springframework.cloud</groupId>
+            <artifactId>spring-cloud-starter-loadbalancer</artifactId>
+        </dependency>
 
-        <!--redis，做向量库+会话缓存-->
+        <!-- redis：复用 skill-user 写的角色/权限缓存，避免每次提问都打一次 Feign -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-data-redis</artifactId>
         </dependency>
 
-        <!--mybatis‑plus-->
+        <!-- mybatis-plus -->
         <dependency>
             <groupId>com.baomidou</groupId>
             <artifactId>mybatis-plus-spring-boot3-starter</artifactId>
@@ -54,29 +82,22 @@
             <scope>runtime</scope>
         </dependency>
 
-        <!-- LangChain4j RAG框架 -->
+        <!-- ============ langchain4j：RAG 框架本体 ============ -->
+        <!-- 切片器 DocumentSplitters.recursive(segmentSize, overlap) 在这个包里 -->
         <dependency>
             <groupId>dev.langchain4j</groupId>
             <artifactId>langchain4j</artifactId>
-            <version>0.34.0</version>
+            <version>${langchain4j.version}</version>
         </dependency>
-        <!-- deepseek大模型 -->
+        <!--
+            langchain4j-core 其实会被上面那个依赖传递进来，这里显式声明是为了表达
+            「本模块直接使用它的 Document / TextSegment / EmbeddingModel / EmbeddingStore 接口」，
+            版本跟随上面的属性，不会出现两个版本打架。
+        -->
         <dependency>
             <groupId>dev.langchain4j</groupId>
-            <artifactId>langchain4j</artifactId>
-            <version>0.34.0</version>
-        </dependency>
-        <!-- OpenAI兼容包，用来调用DeepSeek（DeepSeek接口完全兼容OpenAI协议） -->
-        <dependency>
-            <groupId>dev.langchain4j</groupId>
-            <artifactId>langchain4j-open-ai</artifactId>
-            <version>0.34.0</version>
-        </dependency>
-        <!-- redis向量存储 -->
-        <dependency>
-            <groupId>dev.langchain4j</groupId>
-            <artifactId>langchain4j-redis</artifactId>
-            <version>0.34.0</version>
+            <artifactId>langchain4j-core</artifactId>
+            <version>${langchain4j.version}</version>
         </dependency>
     </dependencies>
 

@@ -1047,3 +1047,112 @@ table.data td.actions {
     flex-wrap: wrap;
   }
 }
+
+/* ==================================================================
+ * 打印 / 导出 PDF
+ * ------------------------------------------------------------------
+ * 为什么用「浏览器打印」而不是引 jsPDF 之类的库：
+ *   1) 中文矢量文字：jsPDF 内置字体只有拉丁字符，要输出中文得额外内嵌一个
+ *      十几 MB 的 TTF，明显不划算；而浏览器打印引擎用的是系统字体，
+ *      中文是真正的矢量文字，放大不糊、还能被搜索和复制。
+ *   2) 零依赖：不增加构建体积，答辩机器断网也不影响。
+ *   3) 打印质量：图表按打印宽度重新排布，比截图后再贴进 PDF 清晰得多。
+ *   代价是导出时会弹出打印窗口，需要用户在「目标打印机」里选「另存为 PDF」。
+ *
+ * 生效条件：只在 body 上带 .printing 时起作用（由「导出 PDF」按钮添加）。
+ * 这样普通的 Ctrl+P 不会被改造成报告版式，避免影响用户临时打印页面的预期。
+ * ================================================================== */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+
+  body.printing {
+    background: #fff;
+    /*
+     * 让打印保留背景色。浏览器默认为了省墨会丢掉所有背景色，
+     * 结果 KPI 卡、状态标签、「采集失败」警示条全变成白底浅字，几乎看不清。
+     * print-color-adjust 是可继承属性，写在 body 上就对整棵子树生效。
+     */
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  /* ---- 去掉只有网页才需要的东西 ---- */
+  body.printing .sidebar,
+  body.printing .topbar,
+  body.printing .no-print,
+  body.printing .toast-host {
+    display: none !important;
+  }
+
+  /* 布局从「侧边栏 + 内容」的两栏 flex 退化成单栏块级流 */
+  body.printing .shell,
+  body.printing .main {
+    display: block;
+    min-height: auto;
+    width: auto;
+  }
+
+  body.printing .content {
+    padding: 0;
+  }
+
+  /* ---- 图表排布 ---- */
+  /* 并排两张图在 A4 竖版上太挤（图例会压住数据），打印时改成上下排列 */
+  body.printing .grid--2 {
+    grid-template-columns: 1fr;
+  }
+
+  /* KPI 卡固定 3 列：auto-fit 在纸面上会变成 5 列，字被挤成一团 */
+  body.printing .grid--3 {
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  body.printing .metric {
+    padding: 10px 12px;
+  }
+
+  body.printing .metric__value {
+    font-size: 20px;
+  }
+
+  /* ---- 分页控制 ---- */
+  /* 一张图被切到两页基本就没法看了，整卡不跨页 */
+  body.printing .card {
+    break-inside: avoid;
+    page-break-inside: avoid;
+    border-color: #b9bec7;
+  }
+
+  /* 打印时才出现的报告表头 */
+  body.printing .print-only {
+    display: block !important;
+  }
+}
+
+/* .print-only 在屏幕上恒不显示（不只是 display:none 藏在 @media 里，
+   这样即使浏览器对 @media print 支持有差异也不会漏出来） */
+.print-only {
+  display: none;
+}
+
+/* 报告表头样式 */
+.print-head {
+  margin-bottom: 14px;
+  padding-bottom: 10px;
+  border-bottom: 2px solid #14171c;
+}
+
+.print-head h1 {
+  margin: 0 0 6px;
+  font-size: 20px;
+  letter-spacing: -0.3px;
+}
+
+.print-head p {
+  margin: 0;
+  font-size: 12px;
+  color: #454d59;
+}

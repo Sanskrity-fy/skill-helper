@@ -132,7 +132,16 @@ export const PERM = {
    * 刻意与 stat:view 分开：重算会触发跨服务采集 + 大批量 upsert，
    * 比「看数」危险得多。只有看板权限的人不应该能刷数据。
    */
-  STAT_MANAGE: 'stat:manage'
+  STAT_MANAGE: 'stat:manage',
+  /**
+   * AI 知识库管理（重建向量、改系统提示词、维护违规词）。
+   *
+   * 由 sql/rag_v1.sql 第 9 部分写入并授予 admin。
+   * 为什么单独一个码而不复用 skill:audit / stat:manage：
+   *   技能审核管商品内容，统计重算管数据，AI 管的是「话术与知识库」，三个不同岗位。
+   *   复用权限码等于把三件事绑在一个人身上。
+   */
+  AI_MANAGE: 'ai:manage'
 }
 
 export function roleCodeLabel(code) {

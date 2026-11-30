@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.skillhelper.rag.mapper.TRagDocChunkMapper">
+
+    <!--
+        用 resultMap 显式映射，而不是靠 map-underscore-to-camel-case 自动推导。
+        原因只有一个：embedding 是 LONGBLOB，必须映射到 byte[]。
+        自动映射在遇到二进制列时行为依赖驱动版本，显式写 jdbcType=BLOB 才不会偶发
+        「向量读出来是 null，检索永远 0 条」这种极难定位的问题。
+    -->
+    <resultMap id="ChunkMap" type="com.skillhelper.rag.entity.TRagDocChunk">
+        <id column="id" property="id"/>
+        <result column="doc_id" property="docId"/>
+        <result column="doc_code" property="docCode"/>
+        <result column="doc_name" property="docName"/>
+        <result column="chunk_index" property="chunkIndex"/>
+        <result column="content" property="content"/>
+        <result column="char_count" property="charCount"/>
+        <result column="content_hash" property="contentHash"/>
+        <result column="embedding" property="embedding" jdbcType="BLOB"/>
+        <result column="dim" property="dim"/>
+        <result column="norm" property="norm"/>
+        <result column="embedding_model" property="embeddingModel"/>
+        <result column="embedding_status" property="embeddingStatus"/>
+        <result column="fail_reason" property="failReason"/>
+        <result column="is_deleted" property="isDeleted"/>
+        <result column="create_time" property="createTime"/>
+        <result column="update_time" property="updateTime"/>
+    </resultMap>
+
+    <sql id="BriefColumns">
+        id, doc_id, doc_code, doc_name, chunk_index, content, char_count,
+        content_hash, dim, norm, embedding_model, embedding_status, fail_reason,
+        is_deleted, create_time, update_time
+    </sql>
+
+    <!--
+        批量 upsert。
+
+        为什么不用 MyBatis-Plus 的 saveOrUpdateBatch：
+          那是「先查再逐条 insert/update」，500 个片段要发 1000+ 条 SQL，
+          重建知识库时会明显卡住；ON DUPLICATE KEY UPDATE 一条语句解决。
+
+        注意 ON DUPLICATE KEY UPDATE 的返回值语义：
+          插入计 1 行、更新计 2 行，所以返回的行数不是「写入的片段数」。
+          调用方不要拿它当计数校验（这一点之前在 t_stat_daily 上踩过坑）。
+    -->
+    <insert id="upsertBatch">
+        INSERT INTO t_rag_doc_chunk
+        (doc_id, doc_code, doc_name, chunk_index, content, char_count, content_hash,
+        embedding, dim, norm, embedding_model, embedding_status, fail_reason, is_deleted)
+        VALUES
+        <foreach collection="list" item="c" separator=",">
+            (#{c.docId}, #{c.docCode}, #{c.docName}, #{c.chunkIndex}, #{c.content},
+            #{c.charCount}, #{c.contentHash}, #{c.embedding,jdbcType=BLOB}, #{c.dim},
+            #{c.norm}, #{c.embeddingModel}, #{c.embeddingStatus}, #{c.failReason}, 0)
+        </foreach>
+        ON DUPLICATE KEY UPDATE
+        doc_code = VALUES(doc_code),
+        doc_name = VALUES(doc_name),
+        content = VALUES(content),
+        char_count = VALUES(char_count),
+        content_hash = VALUES(content_hash),
+        embedding = VALUES(embedding),
+        dim = VALUES(dim),
+        norm = VALUES(norm),
+        embedding_model = VALUES(embedding_model),
+        embedding_status = VALUES(embedding_status),
+        fail_reason = VALUES(fail_reason),
+        is_deleted = 0
+    </insert>
+
+    <delete id="deleteByDocIdFromIndex">
+        DELETE FROM t_rag_doc_chunk
+        WHERE doc_id = #{docId}
+          AND chunk_index &gt;= #{fromIndex}
+    </delete>
+
+    <delete id="deleteByDocId">
+        DELETE FROM t_rag_doc_chunk WHERE doc_id = #{docId}
+    </delete>
+
+    <!--
+        检索候选集：只取「可检索」的切片。
+        role_scope 不在 SQL 里过滤——它属于所属文档的属性，切片表只冗余了 doc_code，
+        真要按角色过滤还得 join 文档表。这里一次全量装进内存，
+        由应用层按内存里的文档角色清单过滤，比每条提问都跑一次 join 快得多。
+    -->
+    <select id="selectCandidates" resultMap="ChunkMap">
+        SELECT id, doc_id, doc_code, doc_name, chunk_index, content, char_count,
+               content_hash, embedding, dim, norm, embedding_model,
+               embedding_status, fail_reason, is_deleted, create_time, update_time
+        FROM t_rag_doc_chunk
+        WHERE is_deleted = 0
+          AND embedding_status = 1
+          AND embedding IS NOT NULL
+        ORDER BY doc_id, chunk_index
+    </select>
+
+    <select id="selectBriefByDocId" resultMap="ChunkMap">
+        SELECT <include refid="BriefColumns"/>
+        FROM t_rag_doc_chunk
+        WHERE doc_id = #{docId}
+          AND is_deleted = 0
+        ORDER BY chunk_index
+    </select>
+
+    <update id="markEmbeddingFailed">
+        UPDATE t_rag_doc_chunk
+        SET embedding_status = 2,
+            fail_reason = #{reason}
+        WHERE doc_id = #{docId}
+          AND embedding_status &lt;&gt; 1
+    </update>
+
+</mapper>
