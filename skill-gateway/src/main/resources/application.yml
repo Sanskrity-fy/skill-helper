@@ -119,7 +119,7 @@ jwt:
 # /pay/alipay/notify 是支付宝服务器的异步回调，不可能带我们的 JWT；
 # 它的安全性靠验签 + app_id 校验，而不是登录态。
 auth:
-  whitelist: /user/login,/user/register,/user/roles/options,/user/captcha,/user/password/forget/verify,/user/password/forget/reset,/pay/alipay/notify
+  whitelist: /user/login,/user/register,/user/roles/options,/user/captcha,/user/verify-code,/user/password/forget/verify,/user/password/forget/reset,/pay/alipay/notify
 
   # 允许从 query 参数（?token=xxx）取 token 的路径，Ant 风格，逗号分隔。
   #

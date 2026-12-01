@@ -83,6 +83,17 @@
             </span>
           </div>
 
+          <!-- 填了手机号就必须验手机号；邮箱验证码此时不校验（详见 validate() 注释） -->
+          <VerifyCodeField
+            v-if="form.phone"
+            v-model="form.phoneCode"
+            label="手机验证码"
+            channel="phone"
+            scene="register"
+            :target="form.phone"
+            hint="点击右侧按钮获取，5 分钟内有效"
+          />
+
           <div class="field">
             <label class="field__label" for="reg-email">邮箱</label>
             <input
@@ -94,8 +105,21 @@
               maxlength="100"
               placeholder="如 name@example.com"
             />
-            <span class="field__hint">用于找回密码；两个都填也可以</span>
+            <span class="field__hint">
+              用于找回密码；两个都填时<strong>只校验手机验证码</strong>
+            </span>
           </div>
+
+          <!-- 只有「没填手机号」时邮箱验证码才是必须的 -->
+          <VerifyCodeField
+            v-if="form.email && !form.phone"
+            v-model="form.emailCode"
+            label="邮箱验证码"
+            channel="email"
+            scene="register"
+            :target="form.email"
+            hint="验证码会发送到该邮箱，请一并检查垃圾邮件目录"
+          />
 
           <div class="field">
             <label class="field__label" for="reg-password">密码<span class="req">*</span></label>
@@ -134,6 +158,7 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
+import VerifyCodeField from '../components/VerifyCodeField.vue'
 import { listRegisterRoles, register } from '../api/user'
 import { ROLE_CODE_DESC, SELF_REGISTER_ROLE_CODES } from '../utils/constants'
 import { toast, toastError } from '../utils/toast'
@@ -151,7 +176,11 @@ const form = reactive({
   phone: '',
   email: '',
   password: '',
-  confirmPassword: ''
+  confirmPassword: '',
+  /** 手机号收到的验证码 */
+  phoneCode: '',
+  /** 邮箱收到的验证码（只有「不填手机号」时才需要） */
+  emailCode: ''
 })
 
 /** 后端按白名单返回，这里再按固定顺序排一次，保证「客户」排在第一位 */
@@ -197,6 +226,19 @@ function validate() {
   if (form.email && !/^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(form.email)) {
     return '邮箱格式不正确'
   }
+
+  /*
+   * 验证码校验，规则是「手机号优先」，与后端 TUserServiceImpl#checkVerifyCodes 一致：
+   *   填了手机号 → 只要求手机号验证码，邮箱验证码即使没填也算通过；
+   *   只有邮箱   → 要求邮箱验证码。
+   * 两个都填时为什么只验手机号：手机号是更强的身份凭证（SIM 卡在本人手上），
+   * 而邮箱在本系统里只作为找回密码的备用通道，没必要让用户收两条码。
+   */
+  if (form.phone) {
+    if (!form.phoneCode) return '请输入手机号收到的验证码'
+  } else if (!form.emailCode) {
+    return '请输入邮箱收到的验证码'
+  }
   return ''
 }
 
@@ -215,6 +257,10 @@ async function submit() {
       // 这样 uk_phone / uk_email 的 NULL 多行特性才能生效（两人都不填手机号不会撞唯一键）
       phone: form.phone || '',
       email: form.email || '',
+      // 验证码与联系方式一起提交，后端在创建用户前校验。
+      // 手机号优先：填了手机号时后端只校验 phoneCode，emailCode 会被忽略。
+      phoneCode: form.phoneCode || '',
+      emailCode: form.emailCode || '',
       roleId: form.roleId
     })
     toast.success('注册成功，请使用新账号登录')

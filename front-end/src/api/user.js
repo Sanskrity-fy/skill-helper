@@ -26,8 +26,22 @@ export const login = (data) => http.post('/user/login', data)
 export const getCaptcha = () => http.get('/user/captcha')
 
 /**
- * 密码找回第一步：账号 + 绑定的手机号/邮箱 + 图形验证码 → 一次性重置凭证。
- * body = { username, contact, captchaId, captchaCode }
+ * 发送手机号 / 邮箱验证码（网关白名单，注册与找回密码共用）。
+ * body = { scene: 'register'|'reset', channel: 'phone'|'email', target, username? }
+ *   - scene=reset 时必须带 username：服务端要先确认「这个联系方式属于这个账号」
+ *     才允许往它发码，否则本接口就成了给任意邮箱发垃圾验证码的发射器。
+ * 返回 = { channel, targetMasked, cooldownSeconds, expireSeconds, notice, debugCode? }
+ *   - debugCode 只在本地开发（verify-code.echo-code=true）时才有值，
+ *     这是短信通道没有资质时的降级方案：验证码直接显示在页面上供演示。
+ */
+export const sendVerifyCode = (data) => http.post('/user/verify-code', data)
+
+/**
+ * 密码找回第一步：账号 + 绑定的手机号/邮箱 + 该联系方式收到的验证码 → 一次性重置凭证。
+ * body = { username, contact, verifyCode }
+ *
+ * 早期版本这里用的是图形验证码；现在换成真实发往手机号/邮箱的验证码，
+ * 因为「能收到发往该联系方式的码」才是真正证明身份，图形验证码做不到这一点。
  */
 export const forgetVerify = (data) => http.post('/user/password/forget/verify', data)
 

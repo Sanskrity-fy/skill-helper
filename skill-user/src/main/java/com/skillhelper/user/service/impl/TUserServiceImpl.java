@@ -13,8 +13,12 @@ import com.skillhelper.user.dto.LoginDto;
 import com.skillhelper.user.dto.RegisterDto;
 import com.skillhelper.user.dto.ResetPasswordDto;
 import com.skillhelper.user.dto.ResetPasswordVerifyDto;
+import com.skillhelper.user.dto.SendVerifyCodeDto;
 import com.skillhelper.user.dto.UpdateProfileDto;
+import com.skillhelper.user.enums.ContactChannel;
+import com.skillhelper.user.enums.VerifyScene;
 import com.skillhelper.user.service.CaptchaService;
+import com.skillhelper.user.service.VerifyCodeService;
 import com.skillhelper.user.entity.TRole;
 import com.skillhelper.user.entity.TUser;
 import com.skillhelper.user.entity.TUserRole;
@@ -24,6 +28,7 @@ import com.skillhelper.user.mapper.TUserRoleMapper;
 import com.skillhelper.user.service.TUserService;
 import com.skillhelper.user.vo.LoginVo;
 import com.skillhelper.user.vo.PageVo;
+import com.skillhelper.user.vo.SendVerifyCodeVo;
 import com.skillhelper.user.vo.TRoleVo;
 import com.skillhelper.user.vo.TUserAdminVo;
 import jakarta.annotation.Resource;
@@ -82,6 +87,15 @@ public class TUserServiceImpl extends ServiceImpl<TUserMapper, TUser> implements
     private DbPermissionProvider permissionProvider;
     @Resource
     private CaptchaService captchaService;
+    /**
+     * 手机号 / 邮箱验证码。
+     *
+     * 用 @Resource 直接注入而不是 ObjectProvider：它是本服务内的普通 Bean，
+     * 不依赖任何外部资源，不存在「拿不到 bean」的情况。
+     * （真正的外部依赖 Redis 在 VerifyCodeServiceImpl 内部用同样的思路自己判断。）
+     */
+    @Resource
+    private VerifyCodeService verifyCodeService;
 
     /**
      * Redis 用 ObjectProvider 注入，与 DbPermissionProvider / CaptchaServiceImpl 保持一致：
@@ -168,6 +182,18 @@ public class TUserServiceImpl extends ServiceImpl<TUserMapper, TUser> implements
                 .exists();
         if (usernameExists) {
             throw new BizException(ResultCode.USERNAME_EXISTS);
+        }
+
+        /*
+         * 5.5 验证码校验（只对自助注册生效）。
+         *
+         * 【为什么放在最后】前面那几步（角色、联系方式格式、手机号/邮箱/账号是否已注册）
+         * 都是「不用发码就能判断」的错误。先报这些错，用户改完再收码，
+         * 不会出现「辛辛苦苦等来一条验证码、结果发现账号早被注册了」的浪费。
+         * 而且验证码是校验通过即作废的，放在后面能避免不必要的消耗。
+         */
+        if (restrictToSelfRegisterRoles) {
+            checkVerifyCodes(phone, email, dto.getPhoneCode(), dto.getEmailCode());
         }
 
         // 6. 组装实体
@@ -398,13 +424,10 @@ public class TUserServiceImpl extends ServiceImpl<TUserMapper, TUser> implements
 
     @Override
     public String verifyForget(ResetPasswordVerifyDto dto) {
-        // 1. 图形验证码：没有它，本接口就是「账号 + 手机号」组合的批量枚举工具
-        captchaService.verifyAndConsume(dto.getCaptchaId(), dto.getCaptchaCode());
-
         StringRedisTemplate redis = redisProvider.getIfAvailable();
         if (redis == null) {
-            // 与验证码不同，这里不能 fail-soft：重置凭证必须落到 Redis，
-            // 没有 Redis 就无法保证「一次性」，宁可明确报不可用。
+            // 验证码与重置凭证都落在 Redis，没有 Redis 这条链路无法保证「一次性」，
+            // 宁可明确报不可用，也不能退化成「不校验」。
             throw new BizException(ResultCode.FAIL.getCode(), "密码找回暂不可用，请稍后重试");
         }
 
@@ -425,6 +448,17 @@ public class TUserServiceImpl extends ServiceImpl<TUserMapper, TUser> implements
         if (!matched) {
             throw new BizException(ResultCode.PARAM_ERROR.getCode(), "账号与手机号/邮箱不匹配");
         }
+
+        /*
+         * 校验发往该联系方式的验证码。
+         *
+         * 通道按「contact 长得像邮箱还是手机号」判断：库里 phone / email 是两列，
+         * contact 命中哪一列决定了它自己是哪个通道，从而去对应的场景 key 里找码。
+         * 这里不能简单地「哪个匹配就用哪个」—— 必须用 contact 本身匹配到的那一列。
+         */
+        ContactChannel channel = contact.indexOf('@') > 0
+                ? ContactChannel.EMAIL : ContactChannel.PHONE;
+        verifyCodeService.verifyAndConsume(VerifyScene.RESET_PWD, channel, contact, dto.getVerifyCode());
 
         String token = UUID.randomUUID().toString().replace("-", "");
         redis.opsForValue().set(KEY_PWD_RESET + token, String.valueOf(user.getId()), PWD_RESET_TTL);
@@ -461,6 +495,75 @@ public class TUserServiceImpl extends ServiceImpl<TUserMapper, TUser> implements
     }
 
     /* ==================================================================
+     * 发送验证码
+     * ================================================================== */
+
+    @Override
+    public SendVerifyCodeVo sendVerifyCode(SendVerifyCodeDto dto, String ip) {
+        VerifyScene scene = parseScene(dto.getScene());
+        ContactChannel channel = ContactChannel.parse(dto.getChannel());
+        if (channel == null) {
+            throw new BizException(ResultCode.VERIFY_PARAM_ERROR.getCode(), "不支持的接收方式");
+        }
+
+        String target = normalize(dto.getTarget());
+        if (target == null) {
+            throw new BizException(ResultCode.VERIFY_PARAM_ERROR.getCode(),
+                    "请填写接收验证码的" + channel.getDesc());
+        }
+
+        /*
+         * 找回密码场景必须先确认「这个联系方式属于这个账号」。
+         *
+         * 不做这层校验的话，本接口就是一个「给任意邮箱/手机号发验证码」的发射器：
+         * 攻击者可以拿它去轰炸别人。虽然单 IP 日上限能兜住大部分滥用，
+         * 但「只能给自己账号绑定的联系方式发码」是更干净的约束。
+         *
+         * 注意这里返回的是【明确的不匹配提示】而不是统一的「已发送」。
+         * 行业惯例（如微信、淘宝）会返回统一文案以防账号枚举；本项目选择明确提示，
+         * 因为：a) 单 IP 每日 30 条的硬上限已经把枚举成本抬得很高；
+         *      b) 毕设答辩时演示「账号填错了」的场景，含糊的成功提示反而更像 bug。
+         * 这个取舍在论文里要写清楚，不能既享受明确提示又说自己防住了枚举。
+         */
+        if (scene == VerifyScene.RESET_PWD) {
+            String username = normalize(dto.getUsername());
+            if (username == null) {
+                throw new BizException(ResultCode.VERIFY_PARAM_ERROR.getCode(), "找回密码请先填写账号");
+            }
+            TUser user = this.lambdaQuery().eq(TUser::getUsername, username).one();
+            boolean owned = user != null && (channel == ContactChannel.EMAIL
+                    ? target.equalsIgnoreCase(nullToEmpty(user.getEmail()))
+                    : target.equals(nullToEmpty(user.getPhone())));
+            if (!owned) {
+                throw new BizException(ResultCode.PARAM_ERROR.getCode(), "账号与手机号/邮箱不匹配");
+            }
+        }
+
+        return verifyCodeService.send(scene, channel, target, ip);
+    }
+
+    /**
+     * 场景字符串解析。
+     *
+     * 用前缀匹配而不是精确相等：前端传 register / REGISTER / reset / RESET_PWD
+     * 都能认出来。这样前端写法变了也不会突然报「不支持的场景」这种低级错误。
+     */
+    private static VerifyScene parseScene(String value) {
+        String scene = normalize(value);
+        if (scene == null) {
+            throw new BizException(ResultCode.VERIFY_PARAM_ERROR.getCode(), "请指定验证码用途");
+        }
+        String lower = scene.toLowerCase();
+        if (lower.startsWith("reg")) {
+            return VerifyScene.REGISTER;
+        }
+        if (lower.startsWith("res")) {
+            return VerifyScene.RESET_PWD;
+        }
+        throw new BizException(ResultCode.VERIFY_PARAM_ERROR.getCode(), "不支持的验证码用途：" + scene);
+    }
+
+    /* ==================================================================
      * 小工具
      * ================================================================== */
 
@@ -475,6 +578,33 @@ public class TUserServiceImpl extends ServiceImpl<TUserMapper, TUser> implements
 
     private static String nullToEmpty(String value) {
         return value == null ? "" : value;
+    }
+
+    /**
+     * 校验注册时提交的验证码。
+     *
+     * 规则（与 RegisterDto 的注释一致）：手机号优先。
+     *   填了手机号 → 只校验手机号那个码，emailCode 即使填了也忽略；
+     *   只有邮箱   → 校验邮箱那个码。
+     *
+     * 为什么不做成「两个都填就两个都验」：
+     *   收两条验证码、解两次才能注册完，体验差；而手机号本身是更强的凭证
+     *   （SIM 卡在本人手上），只要手机号验过了，邮箱是否是本人的并不影响账号安全 ——
+     *   邮箱在本系统里只用于找回密码的备用通道。
+     * 这个取舍要写进论文，不能写成「手机号和邮箱均已验证」。
+     */
+    private void checkVerifyCodes(String phone, String email, String phoneCode, String emailCode) {
+        if (phone != null) {
+            if (phoneCode == null || phoneCode.isBlank()) {
+                throw new BizException(ResultCode.VERIFY_CODE_ERROR.getCode(), "请填写手机号验证码");
+            }
+            verifyCodeService.verifyAndConsume(VerifyScene.REGISTER, ContactChannel.PHONE, phone, phoneCode);
+            return;
+        }
+        if (emailCode == null || emailCode.isBlank()) {
+            throw new BizException(ResultCode.VERIFY_CODE_ERROR.getCode(), "请填写邮箱验证码");
+        }
+        verifyCodeService.verifyAndConsume(VerifyScene.REGISTER, ContactChannel.EMAIL, email, emailCode);
     }
 
     @Override

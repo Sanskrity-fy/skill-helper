@@ -93,7 +93,8 @@
     <AppModal v-model="forgetVisible" :title="forgetStep === 1 ? '找回密码（1/2）' : '设置新密码（2/2）'" width="460px">
       <template v-if="forgetStep === 1">
         <p class="field__hint" style="margin-top: 0">
-          请输入账号，以及该账号<strong>绑定的手机号或邮箱</strong>用于验证身份。
+          请输入账号，以及该账号<strong>绑定的手机号或邮箱</strong>；
+          点「获取验证码」后，验证码会发到这个手机号/邮箱，填回来即可验证身份。
         </p>
         <div class="field">
           <label class="field__label">账号 <span class="req">*</span></label>
@@ -103,22 +104,21 @@
           <label class="field__label">手机号或邮箱 <span class="req">*</span></label>
           <input v-model.trim="forgetForm.contact" class="input" placeholder="两者填其一即可" />
         </div>
-        <div class="field">
-          <label class="field__label">图形验证码 <span class="req">*</span></label>
-          <div class="captcha-row">
-            <input
-              v-model.trim="forgetForm.captchaCode"
-              class="input"
-              maxlength="4"
-              autocomplete="off"
-              placeholder="输入右侧 4 位字符"
-            />
-            <button type="button" class="captcha-img" title="点击换一张" @click="loadForgetCaptcha">
-              <img v-if="forgetCaptcha.image" :src="forgetCaptcha.image" alt="图形验证码" />
-              <span v-else class="captcha-img__ph">点击获取</span>
-            </button>
-          </div>
-        </div>
+        <!--
+          验证码控件直接复用注册页那一个。
+          channel 跟着 contact 的内容自动判断：含 @ 就是邮箱，否则当手机号。
+          服务端在发码前还会校验「这个联系方式确实属于这个账号」，
+          所以即使这里判断错了，也只会得到一句明确的不匹配提示，不会把码发错人。
+        -->
+        <VerifyCodeField
+          v-model="forgetForm.verifyCode"
+          label="验证码"
+          :channel="forgetChannel"
+          scene="reset"
+          :target="forgetForm.contact"
+          :username="forgetForm.username"
+          hint="验证码 5 分钟内有效；没收到请稍后重试或改用另一种联系方式"
+        />
       </template>
 
       <template v-else>
@@ -165,6 +165,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import AppModal from '../components/AppModal.vue'
+import VerifyCodeField from '../components/VerifyCodeField.vue'
 import { useAuthStore } from '../store/auth'
 import { forgetReset, forgetVerify, getCaptcha } from '../api/user'
 import { toast, toastError } from '../utils/toast'
@@ -236,59 +237,58 @@ async function submit() {
 const forgetVisible = ref(false)
 const forgetStep = ref(1)
 const forgetLoading = ref(false)
-const forgetCaptcha = reactive({ captchaId: '', image: '' })
 const forgetForm = reactive({
   username: '',
   contact: '',
-  captchaCode: '',
+  /** 发往 contact 的一次性验证码（替代了早期的图形验证码） */
+  verifyCode: '',
   resetToken: '',
   newPassword: '',
   confirmPassword: ''
 })
 
-async function loadForgetCaptcha() {
-  forgetForm.captchaCode = ''
-  try {
-    const vo = await getCaptcha()
-    forgetCaptcha.captchaId = vo.captchaId
-    forgetCaptcha.image = vo.image
-  } catch (e) {
-    forgetCaptcha.image = ''
-    toastError(e, '图形验证码加载失败')
-  }
-}
+/**
+ * 找回密码时的通道：contact 里含 @ 就当邮箱，否则当手机号。
+ *
+ * 这里只影响「码发到哪儿 / 去哪个场景key里找」，不影响安全性：
+ * 服务端在发码前会校验「该联系方式确实属于这个账号」，校验码时也会按同一个通道找。
+ * 所以即使用户把手机号填进了邮箱框，最坏结果是一句「账号与联系方式不匹配」。
+ */
+const forgetChannel = computed(() =>
+  String(forgetForm.contact || '').includes('@') ? 'email' : 'phone'
+)
 
 function openForget() {
   // 预填登录框里已经输入的账号，少打一次字
   forgetForm.username = form.username
   forgetForm.contact = ''
+  forgetForm.verifyCode = ''
   forgetForm.resetToken = ''
   forgetForm.newPassword = ''
   forgetForm.confirmPassword = ''
   forgetStep.value = 1
   forgetVisible.value = true
-  loadForgetCaptcha()
 }
 
 async function submitForgetVerify() {
   if (!forgetForm.username) return toast.warn('请输入账号')
   if (!forgetForm.contact) return toast.warn('请输入账号绑定的手机号或邮箱')
-  if (!forgetForm.captchaCode) return toast.warn('请输入图形验证码')
+  if (!forgetForm.verifyCode) return toast.warn('请输入收到的验证码')
 
   forgetLoading.value = true
   try {
     const token = await forgetVerify({
       username: forgetForm.username,
       contact: forgetForm.contact,
-      captchaId: forgetCaptcha.captchaId,
-      captchaCode: forgetForm.captchaCode
+      verifyCode: forgetForm.verifyCode
     })
     forgetForm.resetToken = token
     forgetStep.value = 2
   } catch (e) {
     toastError(e, '身份验证失败')
-    // 同登录：验证码已被消费，换一张再让用户重试
-    loadForgetCaptcha()
+    // 验证码是一次性消费的：失败后它已经被服务端作废，
+    // 这里清空输入，让用户重新点「获取验证码」，避免反复提交同一个废码。
+    forgetForm.verifyCode = ''
   } finally {
     forgetLoading.value = false
   }

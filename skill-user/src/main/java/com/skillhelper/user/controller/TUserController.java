@@ -11,6 +11,7 @@ import com.skillhelper.user.dto.LoginDto;
 import com.skillhelper.user.dto.RegisterDto;
 import com.skillhelper.user.dto.ResetPasswordDto;
 import com.skillhelper.user.dto.ResetPasswordVerifyDto;
+import com.skillhelper.user.dto.SendVerifyCodeDto;
 import com.skillhelper.user.dto.UpdateProfileDto;
 import com.skillhelper.user.entity.TUser;
 import com.skillhelper.user.service.CaptchaService;
@@ -18,8 +19,10 @@ import com.skillhelper.user.service.TUserService;
 import com.skillhelper.user.vo.CaptchaVo;
 import com.skillhelper.user.vo.LoginVo;
 import com.skillhelper.user.vo.PageVo;
+import com.skillhelper.user.vo.SendVerifyCodeVo;
 import com.skillhelper.user.vo.TRoleVo;
 import com.skillhelper.user.vo.TUserAdminVo;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
@@ -75,6 +78,25 @@ public class TUserController {
     public Result<Void> register(@RequestBody @Valid RegisterDto dto) {
         userService.register(dto);
         return ResultUtil.success();
+    }
+
+    /**
+     * 发送验证码（公开，网关白名单放行）。
+     *
+     * Postman: POST /user/verify-code
+     * 请求体：{ scene: "register"|"reset", channel: "phone"|"email",
+     *          target: "手机号或邮箱", username: "找回密码时必填" }
+     * 返回：{ channel, targetMasked, cooldownSeconds, expireSeconds, notice, debugCode? }
+     *
+     * 三个防刷手段（都由 VerifyCodeService 统一实现，调用方不用关心）：
+     *   1. 同一目标 60 秒冷却；
+     *   2. 同一目标每天最多 10 条；
+     *   3. 同一 IP 每天最多 30 条 —— 这是防止「换着目标批量发」的主要手段。
+     */
+    @PostMapping("/verify-code")
+    public Result<SendVerifyCodeVo> sendVerifyCode(@RequestBody @Valid SendVerifyCodeDto dto,
+                                                   HttpServletRequest request) {
+        return ResultUtil.success(userService.sendVerifyCode(dto, clientIp(request)));
     }
 
     /** 登录（公开）：返回 token + 用户信息 + 角色/权限码 */
@@ -279,5 +301,39 @@ public class TUserController {
                                       @RequestBody List<Long> roleIds) {
         userService.bindRoles(userId, roleIds);
         return Result.success();
+    }
+
+    /**
+     * 取真实客户端 IP（用于验证码的单 IP 每日上限）。
+     *
+     * 为什么不直接用 request.getRemoteAddr()：
+     *   本服务只监听 127.0.0.1，所有请求都来自同机的 skill-gateway，
+     *   直接取 remoteAddr 会得到 127.0.0.1 —— 于是「单 IP 每天 30 条」
+     *   就变成了「全站每天 30 条」，第 31 个人再点获取验证码就报上限。
+     *   网关默认会带上 X-Forwarded-For，这里优先用它。
+     *
+     * 为什么不改 server.forward-headers-strategy 让容器自动处理：
+     *   那会全局改变本服务的转发头行为（影响重定向、scheme 判断等），
+     *   为一个小小的限流引入全局副作用不值得。这里只读自己需要的那一个头。
+     *
+     * 注意 X-Forwarded-For 可以被客户端伪造，所以这个值只用来做「宽松的配额限制」，
+     * 不能用于任何安全判定。真正的防刷靠「单目标冷却 + 单目标日上限」，
+     * 那一层与 IP 无关，伪造不了。
+     */
+    private static String clientIp(HttpServletRequest request) {
+        String forwarded = request.getHeader("X-Forwarded-For");
+        if (forwarded != null && !forwarded.isBlank()) {
+            // 形如 "真实客户端, 代理1, 代理2"，第一段才是最初发起请求的一方
+            int comma = forwarded.indexOf(',');
+            String first = comma > 0 ? forwarded.substring(0, comma) : forwarded;
+            if (!first.isBlank()) {
+                return first.trim();
+            }
+        }
+        String realIp = request.getHeader("X-Real-IP");
+        if (realIp != null && !realIp.isBlank()) {
+            return realIp.trim();
+        }
+        return request.getRemoteAddr();
     }
 }

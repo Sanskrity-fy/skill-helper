@@ -6,10 +6,12 @@ import com.skillhelper.user.dto.LoginDto;
 import com.skillhelper.user.dto.RegisterDto;
 import com.skillhelper.user.dto.ResetPasswordDto;
 import com.skillhelper.user.dto.ResetPasswordVerifyDto;
+import com.skillhelper.user.dto.SendVerifyCodeDto;
 import com.skillhelper.user.dto.UpdateProfileDto;
 import com.skillhelper.user.entity.TUser;
 import com.skillhelper.user.vo.LoginVo;
 import com.skillhelper.user.vo.PageVo;
+import com.skillhelper.user.vo.SendVerifyCodeVo;
 import com.skillhelper.user.vo.TRoleVo;
 import com.skillhelper.user.vo.TUserAdminVo;
 import org.springframework.web.multipart.MultipartFile;
@@ -83,7 +85,7 @@ public interface TUserService extends IService<TUser> {
     void updateProfile(UpdateProfileDto dto);
 
     /**
-     * 密码找回第一步：校验「账号 + 绑定的手机号/邮箱」+ 图形验证码，
+     * 密码找回第一步：校验「账号 + 绑定的手机号/邮箱」+ 发往该联系方式的验证码，
      * 通过后下发一次性重置凭证（Redis，10 分钟有效）。
      *
      * @return 重置凭证，第二步用它来设置新密码
@@ -92,6 +94,17 @@ public interface TUserService extends IService<TUser> {
 
     /** 密码找回第二步：凭一次性重置凭证设置新密码 */
     void resetPassword(ResetPasswordDto dto);
+
+    /**
+     * 发送验证码（注册 / 找回密码共用）。
+     *
+     * 放在 TUserService 而不是让 Controller 直接调 VerifyCodeService，是因为
+     * 「找回密码」场景必须先确认该联系方式确实属于这个账号 —— 那要查 t_user，
+     * 属于本服务的职责。放在这里，Controller 只负责取参数和客户端 IP。
+     *
+     * @param ip 调用方 IP，用于单 IP 日发送量防刷
+     */
+    SendVerifyCodeVo sendVerifyCode(SendVerifyCodeDto dto, String ip);
 
     /** 查用户已绑定的角色id列表 */
     List<Long> getRoleIdsByUserId(Long userId);

@@ -147,6 +147,39 @@
           阿里云OSS SDK 已上提到 skill-common（含 OssUtil / OSS 客户端自动配置），
           这里不再单独声明，否则会出现「同一个 jar 两处管理版本」的隐患。
         -->
+
+        <!-- ================= 邮件发送（注册 / 找回密码的邮箱验证码） ================= -->
+        <!--
+          为什么不用 spring-boot-starter-mail：
+            本地 maven 仓库里只有 2.5.15（Boot 2.x）和 4.0.5（Boot 4.x）两个版本，
+            而本项目是 Boot 3.2.5 —— BOM 会把它强制成 3.2.5，离线构建直接失败。
+            这个 starter 本身只是一层自动配置，真正的能力就两个 jar：
+            jakarta.mail-api（接口）+ angus-mail（实现），直接声明反而更清楚。
+        -->
+        <dependency>
+            <groupId>jakarta.mail</groupId>
+            <artifactId>jakarta.mail-api</artifactId>
+            <!--
+              同样必须写死：BOM 托管的是 2.1.3，而本地仓库只有 2.1.5。
+              和 angus-mail 的实现版本配套（2.0.5 就是对着 jakarta.mail-api 2.1.x 编的）。
+            -->
+            <version>2.1.5</version>
+        </dependency>
+        <dependency>
+            <groupId>jakarta.activation</groupId>
+            <artifactId>jakarta.activation-api</artifactId>
+            <!--BOM 托管 2.1.3，本地仓库已有，不用写版本-->
+        </dependency>
+        <dependency>
+            <groupId>org.eclipse.angus</groupId>
+            <artifactId>angus-mail</artifactId>
+            <!--
+              【必须写死版本】BOM 把 angus-mail 钉在 2.0.3，但本地仓库只有 2.0.5，
+              不写版本的话离线构建会报「artifact 2.0.3 不存在」。
+              这是用 jakarta.mail 的 SMTP 实现（org.eclipse.angus.smtp）。
+            -->
+            <version>2.0.5</version>
+        </dependency>
     </dependencies>
 
     <build>
