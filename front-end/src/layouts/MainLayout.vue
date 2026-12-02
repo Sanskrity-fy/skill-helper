@@ -35,6 +35,19 @@
         </div>
         <div class="topbar__right">
           <!--
+            公告入口：放在头像左边。
+            为什么不做成左侧导航的一项：公告是「随时可能想翻一下」的低频信息，
+            塞进侧边栏会和业务菜单抢注意力；放头像旁边既显眼又不占业务菜单位。
+            红点 = 未读条数（后端按「我的角色可见范围」算出来的，不是前端瞎统计的）。
+          -->
+          <button class="notice-entry" type="button" title="查看历史公告" @click="openNoticeHistory">
+            <span>公告</span>
+            <span v-if="noticeUnread > 0" class="notice-entry__dot">
+              {{ noticeUnread > 99 ? '99+' : noticeUnread }}
+            </span>
+          </button>
+
+          <!--
             头像下拉菜单：修改密码 / 退出登录 都收在这里。
 
             为什么不再放侧边栏底部：菜单项涨到十几项之后，侧边栏固定 100vh 放不下，
@@ -168,6 +181,46 @@
     </AppModal>
 
     <!--
+      登录后自动弹出的公告。
+      只有「未读 + 已发布 + 允许弹窗 + 我的角色可见」的公告会进来，
+      所以正常情况下一周也就弹一两次，不会变成每次登录的骚扰。
+      关闭时会把它们标为已读，同一条不会再弹。
+    -->
+    <AppModal v-model="noticePopupVisible" title="平台公告" width="580px">
+      <NoticeList :notices="popupNotices" empty-text="没有新公告" />
+      <template #footer>
+        <button class="btn" type="button" :disabled="noticeReading" @click="closeNoticePopup">
+          {{ noticeReading ? '处理中…' : '我知道了' }}
+        </button>
+      </template>
+    </AppModal>
+
+    <!-- 历史公告：带日期，可翻页 -->
+    <AppModal v-model="noticeHistoryVisible" title="历史公告" width="640px">
+      <NoticeList :notices="historyNotices" empty-text="还没有发布过公告" show-read />
+      <div v-if="historyTotal > historySize" class="notice-pager">
+        <button
+          class="btn btn--ghost btn--sm"
+          type="button"
+          :disabled="historyPage <= 1 || historyLoading"
+          @click="loadHistory(historyPage - 1)"
+        >上一页</button>
+        <span class="notice-pager__text">
+          第 {{ historyPage }} / {{ Math.ceil(historyTotal / historySize) }} 页 · 共 {{ historyTotal }} 条
+        </span>
+        <button
+          class="btn btn--ghost btn--sm"
+          type="button"
+          :disabled="historyPage >= Math.ceil(historyTotal / historySize) || historyLoading"
+          @click="loadHistory(historyPage + 1)"
+        >下一页</button>
+      </div>
+      <template #footer>
+        <button class="btn btn--ghost" type="button" @click="noticeHistoryVisible = false">关闭</button>
+      </template>
+    </AppModal>
+
+    <!--
       右下角悬浮的 AI 智能助手。
       挂在 MainLayout 而不是 App.vue：只有这样它才【只在登录后的页面出现】。
       登录页/注册页是独立路由，不在这个布局里，所以不会出现「还没登录就让人问 AI」。
@@ -180,6 +233,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 import AppModal from '../components/AppModal.vue'
+import NoticeList from '../components/NoticeList.vue'
 import AiChatWidget from '../components/AiChatWidget.vue'
 import { useAuthStore } from '../store/auth'
 import { PERM, roleCodeLabel } from '../utils/constants'
@@ -187,6 +241,12 @@ import { resolveAddressEntries, resolveAddressMode } from '../utils/addressEntry
 import { avatarLetter } from '../utils/format'
 import { getMessageUnreadCount } from '../api/message'
 import { getConsultUnreadTotal } from '../api/consult'
+import {
+  getNoticeUnreadCount,
+  getUnreadNotices,
+  markNoticesRead,
+  pageMyNotices
+} from '../api/notice'
 import { changePassword, getMe, updateProfile } from '../api/user'
 import { subscribeLive } from '../utils/live'
 import { toast, toastError } from '../utils/toast'
@@ -216,12 +276,95 @@ let unsubscribeLive = null
 
 async function refreshUnread() {
   if (!auth.isLogin) return
-  const [msg, consult] = await Promise.all([
+  const [msg, consult, notice] = await Promise.all([
     getMessageUnreadCount().catch(() => null),
-    getConsultUnreadTotal().catch(() => null)
+    getConsultUnreadTotal().catch(() => null),
+    // 公告未读数也一起轮询：管理员刚发的公告，用户不必刷新页面就能看到红点
+    getNoticeUnreadCount().catch(() => null)
   ])
   if (msg !== null) messageUnread.value = Number(msg) || 0
   if (consult !== null) consultUnread.value = Number(consult) || 0
+  if (notice !== null) noticeUnread.value = Number(notice) || 0
+}
+
+/* ==================================================================
+ * 系统公告
+ * ==================================================================
+ * 两个入口共用一套数据，但取数方式不同：
+ *   登录后弹窗   —— 取「未读 + 可弹窗」的几条（getUnreadNotices）；
+ *   历史公告按钮 —— 分页取「已发布 + 我可见」的全部（pageMyNotices）。
+ * 弹窗关闭时把展示过的标为已读，所以同一条公告只会打扰用户一次。
+ */
+const noticeUnread = ref(0)
+const noticePopupVisible = ref(false)
+const noticeReading = ref(false)
+const popupNotices = ref([])
+
+const noticeHistoryVisible = ref(false)
+const noticeHistoryLoading = ref(false)
+const historyNotices = ref([])
+const historyPage = ref(1)
+const historySize = ref(5)
+const historyTotal = ref(0)
+
+/**
+ * 登录后检查有没有新公告。
+ *
+ * 放在 onMounted 之后单独调用（而不是塞进 refreshUnread）：
+ * 轮询只该更新红点数字，不该每 20 秒判断一次「要不要弹窗」——
+ * 那会导致用户正在填表时被一个突然出现的弹窗打断。
+ */
+async function checkNoticePopup() {
+  if (!auth.isLogin) return
+  try {
+    const list = await getUnreadNotices(5)
+    if (Array.isArray(list) && list.length) {
+      popupNotices.value = list
+      noticePopupVisible.value = true
+    }
+  } catch {
+    // 公告拉不到不影响使用，静默失败即可（红点那一路也会失败，不会误导）
+  }
+}
+
+async function closeNoticePopup() {
+  noticeReading.value = true
+  try {
+    /*
+     * 不传 id = 把「当前所有未读」都标为已读。
+     * 为什么不在前端把 popupNotices 的 id 传上去：
+     *   弹窗最多展示 5 条，但用户可能还有第 6、7 条未读（比如一次发了多条公告）。
+     *   只标记这 5 条的话，下次登录又会弹剩下的，用户会以为「关了没用」。
+     *   全部标记的语义正好等于用户点「我知道了」的心理预期。
+     */
+    await markNoticesRead(null)
+    noticeUnread.value = 0
+  } catch {
+    // 标记失败也要让弹窗关掉，否则用户被一个关不掉的弹窗卡住
+  } finally {
+    noticePopupVisible.value = false
+    popupNotices.value = []
+    noticeReading.value = false
+  }
+}
+
+async function loadHistory(page = 1) {
+  noticeHistoryLoading.value = true
+  try {
+    const data = await pageMyNotices({ pageNum: page, pageSize: historySize.value })
+    historyNotices.value = data?.records || []
+    historyTotal.value = Number(data?.total || 0)
+    historyPage.value = Number(data?.pageNum || page)
+  } catch (e) {
+    toastError(e, '公告加载失败')
+  } finally {
+    noticeHistoryLoading.value = false
+  }
+}
+
+function openNoticeHistory() {
+  noticeHistoryVisible.value = true
+  loadHistory(1)
 }
 
 /** 导航红点：目前只有咨询和消息两个入口需要角标 */
@@ -357,6 +500,9 @@ async function submitPassword() {
 
 onMounted(() => {
   refreshUnread()
+  // 进入系统后检查一次未读公告（有就弹窗）。
+  // 只在这里检查，不放进 20 秒轮询里 —— 用户正填表时被弹窗打断是很糟的体验。
+  checkNoticePopup()
   unsubscribeLive = subscribeLive({
     // SSE 推来的未读总数就是「咨询未读」，直接用，省一次请求
     onUnread: (total) => {
@@ -450,6 +596,12 @@ const navItems = computed(() => {
       to: { path: '/users' }
     },
     {
+      key: 'notices',
+      title: '公告管理',
+      permission: PERM.NOTICE_MANAGE,
+      to: { path: '/notices' }
+    },
+    {
       key: 'ai-knowledge',
       title: 'AI 知识库',
       permission: PERM.AI_MANAGE,
@@ -506,6 +658,59 @@ function onLogout() {
 </script>
 
 <style scoped>
+/* ===== 公告入口（头像左边） ===== */
+.notice-entry {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--panel);
+  color: var(--ink-soft);
+  font-family: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.notice-entry:hover {
+  border-color: var(--line-strong);
+  background: var(--brand-soft);
+  color: var(--ink);
+}
+
+/* 未读数：贴在右上角的小方块，与项目「不用圆角」的视觉保持一致 */
+.notice-entry__dot {
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  margin-top: -12px;
+  margin-right: -14px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
+}
+
+/* ===== 历史公告的分页条 ===== */
+.notice-pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.notice-pager__text {
+  font-size: 12px;
+  color: var(--ink-mute);
+}
+
 /* ===== 头像下拉菜单 ===== */
 .usermenu {
   position: relative;

@@ -141,7 +141,38 @@ export const PERM = {
    *   技能审核管商品内容，统计重算管数据，AI 管的是「话术与知识库」，三个不同岗位。
    *   复用权限码等于把三件事绑在一个人身上。
    */
-  AI_MANAGE: 'ai:manage'
+  AI_MANAGE: 'ai:manage',
+  /**
+   * 公告管理（发布 / 编辑 / 下线 / 删除）。
+   *
+   * 由 sql/notice_v1.sql 第 3 部分写入并授予 admin。
+   * 为什么单独一个码：发布公告是面向全平台用户的广播，发错一条影响面极大，
+   * 不适合和技能审核、用户管理混在同一个权限里。
+   * 同样地：授予后管理员必须重新登录才会看到菜单（权限码是登录时下发的）。
+   */
+  NOTICE_MANAGE: 'notice:manage'
+}
+
+/** 公告类型（对齐后端 TNoticeServiceImpl#typeLabel） */
+export const NOTICE_TYPE_MAP = {
+  1: { label: '系统公告', tone: 'info' },
+  2: { label: '活动通知', tone: 'ok' },
+  3: { label: '维护通知', tone: 'warn' }
+}
+
+export function noticeTypeMeta(type) {
+  return NOTICE_TYPE_MAP[type] ?? { label: '公告', tone: 'muted' }
+}
+
+/** 公告状态（对齐后端 TNoticeServiceImpl#statusLabel） */
+export const NOTICE_STATUS_MAP = {
+  0: { label: '草稿', tone: 'muted' },
+  1: { label: '已发布', tone: 'ok' },
+  2: { label: '已下线', tone: 'muted' }
+}
+
+export function noticeStatusMeta(status) {
+  return NOTICE_STATUS_MAP[status] ?? { label: `未知(${status})`, tone: 'muted' }
 }
 
 export function roleCodeLabel(code) {

@@ -33,6 +33,7 @@ import CategoriesView from '../views/CategoriesView.vue'
 import AddressView from '../views/AddressView.vue'
 import RolesView from '../views/RolesView.vue'
 import UsersView from '../views/UsersView.vue'
+import NoticeManageView from '../views/NoticeManageView.vue'
 import DebugView from '../views/DebugView.vue'
 import ForbiddenView from '../views/ForbiddenView.vue'
 import NotFoundView from '../views/NotFoundView.vue'
@@ -185,6 +186,12 @@ const routes = [
         name: 'users',
         component: UsersView,
         meta: { title: '用户管理', permission: PERM.USER_MANAGE, need: PERM.USER_MANAGE }
+      },
+      {
+        path: 'notices',
+        name: 'notices',
+        component: NoticeManageView,
+        meta: { title: '公告管理', permission: PERM.NOTICE_MANAGE, need: PERM.NOTICE_MANAGE }
       },
       {
         /*
