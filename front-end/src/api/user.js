@@ -34,7 +34,11 @@ export const getCaptcha = () => http.get('/user/captcha')
  *   - debugCode 只在本地开发（verify-code.echo-code=true）时才有值，
  *     这是短信通道没有资质时的降级方案：验证码直接显示在页面上供演示。
  */
-export const sendVerifyCode = (data) => http.post('/user/verify-code', data)
+export const sendVerifyCode = (data) =>
+  // 这个接口是同步发邮件的，SMTP 慢的时候会明显超过全局 20 秒默认值，
+  // 所以单独放宽到 60 秒：宁可多等，也不要前端先 abort、后端却已经发信成功。
+  // 不改全局默认值，其它接口仍然保持 20 秒快速失败。
+  http.post('/user/verify-code', data, { timeout: 60000 })
 
 /**
  * 密码找回第一步：账号 + 绑定的手机号/邮箱 + 该联系方式收到的验证码 → 一次性重置凭证。

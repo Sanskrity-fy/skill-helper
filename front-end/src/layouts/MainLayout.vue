@@ -35,6 +35,13 @@
         </div>
         <div class="topbar__right">
           <!--
+            天气：放在公告左边。
+            数据来自 IP 定位 + Open-Meteo（免 key），失败时只在自己的按钮上提示，
+            不弹 toast —— 天气属于「锦上添花」的信息，不该打断用户的主流程。
+          -->
+          <WeatherWidget />
+
+          <!--
             公告入口：放在头像左边。
             为什么不做成左侧导航的一项：公告是「随时可能想翻一下」的低频信息，
             塞进侧边栏会和业务菜单抢注意力；放头像旁边既显眼又不占业务菜单位。
@@ -234,6 +241,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 import AppModal from '../components/AppModal.vue'
 import NoticeList from '../components/NoticeList.vue'
+import WeatherWidget from '../components/WeatherWidget.vue'
 import AiChatWidget from '../components/AiChatWidget.vue'
 import { useAuthStore } from '../store/auth'
 import { PERM, roleCodeLabel } from '../utils/constants'
