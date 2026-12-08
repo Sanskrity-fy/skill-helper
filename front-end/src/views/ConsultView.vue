@@ -91,6 +91,13 @@
               class="msg"
               :class="m.fromMe ? 'msg--mine' : 'msg--peer'"
             >
+              <!--
+                发送人昵称：双方都显示。
+                服务端已经在消息里带了 fromNickname（取 displayName：昵称 → 账号兜底），
+                这里再留两层兜底是为了防「本地乐观插入的那条消息还没有昵称」时的空白。
+                昵称自动分配规则见后端 NicknameGenerator（形容词+意象名词+3位数字）。
+              -->
+              <span class="msg__sender">{{ senderName(m) }}</span>
               <div class="msg__bubble" :class="{ 'msg__bubble--pending': m.pending }">
                 <span class="msg__text">{{ m.content }}</span>
                 <span class="msg__meta">
@@ -149,7 +156,6 @@ import { CONSULT_ROLE_LABEL } from '../utils/constants'
 import { avatarLetter, formatRelative } from '../utils/format'
 import { subscribeLive } from '../utils/live'
 import { toast, toastError } from '../utils/toast'
-
 const route = useRoute()
 const router = useRouter()
 
@@ -276,6 +282,22 @@ async function markReadSafe(sessionId) {
   } catch {
     // 标记已读失败不影响聊天，下次进入会再试
   }
+}
+
+/**
+ * 消息上显示的发送人昵称。
+ *
+ * 优先级：服务端下发的 fromNickname → 本地兜底。
+ * 兜底是为了覆盖「刚点发送、本地乐观插入的那条消息」：
+ * 那一刻服务端还没回包，消息对象里没有 fromNickname，
+ * 如果直接渲染成空白，气泡上方会闪一下空行，看着像渲染坏了。
+ */
+function senderName(m) {
+  if (m && m.fromNickname) return m.fromNickname
+  if (m && m.fromMe) return '我'
+  const peer = activeSession.value
+  if (peer && peer.peerNickname) return peer.peerNickname
+  return m && m.fromUserId ? `用户${m.fromUserId}` : '对方'
 }
 
 function appendMessage(msg) {
@@ -614,8 +636,15 @@ onBeforeUnmount(() => {
 }
 
 .msg__bubble {
-  padding: 8px 12px;
-  border-radius: 0;
+  padding: 9px 13px;
+  /*
+   * 聊天气泡刻意做成圆角，是全站唯一破例的地方。
+   * 其它页面统一用直角（--radius: 0px），是为了去掉「卡片式 AI 风」；
+   * 但对话气泡如果也是直角，会读起来像一列表格数据而不是"有人在说话"。
+   * 对话气泡的圆角是通行约定，这里保留，并且只在此处保留。
+   * 再配合下面「自己/对方各收一个角」，让气泡有从某一侧发出的方向感。
+   */
+  border-radius: 14px;
   font-size: 13.5px;
   line-height: 1.6;
   background: #fff;
@@ -624,10 +653,24 @@ onBeforeUnmount(() => {
   white-space: pre-wrap;
 }
 
+/* 发送人昵称：位于气泡上方，颜色比正文淡，不抢内容 */
+.msg__sender {
+  margin-bottom: 3px;
+  font-size: 11.5px;
+  color: var(--ink-mute);
+  line-height: 1.3;
+}
+
 .msg--mine .msg__bubble {
   background: var(--brand);
   color: #fff;
   border-color: transparent;
+  /* 右下角收小，做出"从我这侧发出"的方向感 */
+  border-bottom-right-radius: 4px;
+}
+
+.msg--peer .msg__bubble {
+  border-bottom-left-radius: 4px;
 }
 
 .msg__bubble--pending {

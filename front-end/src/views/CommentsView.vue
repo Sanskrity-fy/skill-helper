@@ -4,16 +4,6 @@
       <div class="card__head">
         <div>
           <h2 class="card__title">{{ isSellerTab ? '收到的评价' : '我的评价' }}</h2>
-          <p class="card__desc">
-            <template v-if="isSellerTab">
-              对应 GET /service/comment/seller/{我的userId}。未回复的评价可以回复一次；
-              回复后平台会推送站内消息通知评价人
-            </template>
-            <template v-else>
-              对应 GET /service/comment/my。含被平台屏蔽的评价 ——
-              屏蔽不会删除记录，所以这里会连屏蔽理由一起显示，你才知道自己的评价为什么不见了
-            </template>
-          </p>
         </div>
         <div class="row" style="gap: 8px">
           <button

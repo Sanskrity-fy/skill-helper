@@ -43,9 +43,8 @@ import java.util.List;
  *
  * 鉴权约定（配合 AuthInterceptor + @RequiresPermission）：
  * - /register、/login：公开，网关白名单放行，不校验身份。
- * - /uploadAvatar、/me：需要登录（身份取自 token），但不需要额外权限。
+ * - /uploadAvatar、/me：需要登录（身份取自 token）。
  * - 其余全部为管理端接口，需要 user:manage 权限。
- *
  * 注意：查不到身份时抛 IDENTITY_MISSING(1006) 而不是 UNAUTHORIZED(401)，
  * 便于区分「绕过了网关」和「token 过期」。
  */
@@ -60,11 +59,7 @@ public class TUserController {
     private CaptchaService captchaService;
 
     /**
-     * 图形验证码（公开，网关白名单放行）。
-     *
-     * Postman: GET /user/captcha
-     * 返回 { captchaId, image(data:image/png;base64,...), expireSeconds }
-     *
+     * 图形验证码
      * 登录页拿到后把 image 塞进 &lt;img :src&gt;，把 captchaId 和用户输入一起提交。
      * 一次验证码只能用一次（校验即删），前端在校验失败后必须重新拉一张。
      */
@@ -73,7 +68,7 @@ public class TUserController {
         return ResultUtil.success(captchaService.generate());
     }
 
-    /** 注册（公开） */
+    /** 注册 */
     @PostMapping("/register")
     public Result<Void> register(@RequestBody @Valid RegisterDto dto) {
         userService.register(dto);
@@ -81,13 +76,7 @@ public class TUserController {
     }
 
     /**
-     * 发送验证码（公开，网关白名单放行）。
-     *
-     * Postman: POST /user/verify-code
-     * 请求体：{ scene: "register"|"reset", channel: "phone"|"email",
-     *          target: "手机号或邮箱", username: "找回密码时必填" }
-     * 返回：{ channel, targetMasked, cooldownSeconds, expireSeconds, notice, debugCode? }
-     *
+     * 发送验证码（公开）。
      * 三个防刷手段（都由 VerifyCodeService 统一实现，调用方不用关心）：
      *   1. 同一目标 60 秒冷却；
      *   2. 同一目标每天最多 10 条；
@@ -106,11 +95,8 @@ public class TUserController {
     }
 
     /**
-     * 注册页的角色选项（公开，网关注册了 /user/roles/options 白名单）。
+     * 注册页的角色选项（公开）。
      *
-     * 只返回 customer(客户) / provider(卖家)：注册是未登录场景，
-     * 把 admin 也列出来等于告诉所有人"注册成管理员只要改个 roleId"。
-     * 服务端在 register 里还会再按同一份白名单校验一次，前端改参数也没用。
      */
     @GetMapping("/roles/options")
     public Result<List<TRoleVo>> registerRoleOptions() {
@@ -120,9 +106,6 @@ public class TUserController {
     /**
      * 查看当前登录用户自己的信息。
      *
-     * 之所以要单独开这个接口：下面 GET /user/{id} 已收紧为 user:manage，
-     * 普通用户查自己资料若走那个接口就会被拦。本接口身份取自 token，
-     * 客户端无法指定查谁，因此不存在越权。
      */
     @GetMapping("/me")
     public Result<TUser> me() {
@@ -138,19 +121,7 @@ public class TUserController {
     }
 
     /**
-     * 修改当前登录用户的密码（需登录，不需要额外权限）。
-     *
-     * Postman: PUT /user/me/password
-     *          Headers: Authorization: Bearer xxx
-     *          Body: { "oldPassword": "旧密码", "newPassword": "新密码" }
-     *
-     * 路径写成 /me/password 而不是 /{id}/password：
-     * 身份一律取自 token，客户端连「改谁」都表达不出来，从结构上就没有越权入口。
-     *
-     * 【为什么必须校验原密码】
-     *   token 泄漏、或者用户忘了在公共电脑上退出登录时，
-     *   只要 token 还有效就能凭它改掉密码，把真正的机主锁在门外。
-     *   要求原密码等于多加一道「你知道当前密码」的证明。
+     * 修改当前登录用户的密码
      */
     @PutMapping("/me/password")
     public Result<Void> changePassword(@RequestBody @Valid ChangePasswordDto dto) {
@@ -159,14 +130,7 @@ public class TUserController {
     }
 
     /**
-     * 个人资料维护（需登录，不需要额外权限）。
-     *
-     * Postman: PUT /user/me
-     *          Headers: Authorization: Bearer xxx
-     *          Body: { "nickname": "小明", "realName": "张三", "phone": "", "email": "a@b.com" }
-     *
-     * 字段语义：不传（null）= 不修改；传 ""（空串）= 清空。
-     * 手机号/邮箱会做全局唯一校验；两个都清空会被拒绝（否则账号再也无法找回密码）。
+     * 个人资料维护
      */
     @PutMapping("/me")
     public Result<Void> updateProfile(@RequestBody @Valid UpdateProfileDto dto) {
@@ -177,15 +141,8 @@ public class TUserController {
     /* ==================== 密码找回（公开接口） ==================== */
 
     /**
-     * 密码找回第一步：校验「账号 + 绑定的手机号/邮箱」+ 图形验证码。
-     *
-     * Postman: POST /user/password/forget/verify
-     *          Body: { username, contact, captchaId, captchaCode }
-     * 成功返回一次性重置凭证（Redis 存 10 分钟）。
-     *
-     * 注意：本项目没有短信通道资质（需企业实名），所以这里用
-     * 「用户自己输入绑定的手机号/邮箱」代替真实短信验证码。
-     * 生产环境应改为「向绑定手机号发送一次性验证码」。
+     * 密码找回第一步：校验「账号 + 绑定的手机号/邮箱」+ 图形验证码
+     * 成功返回一次性重置凭证（Redis 存 10 分钟）
      */
     @PostMapping("/password/forget/verify")
     public Result<String> verifyForget(@RequestBody @Valid ResetPasswordVerifyDto dto) {
@@ -193,13 +150,7 @@ public class TUserController {
     }
 
     /**
-     * 密码找回第二步：凭一次性凭证设置新密码。
-     *
-     * Postman: POST /user/password/forget/reset
-     *          Body: { resetToken, newPassword }
-     *
-     * 这里不接收 username —— 改谁的密码完全由 resetToken 决定，
-     * 少一个可以被写错、被绕过的字段。
+     * 密码找回第二步：凭一次性凭证设置新密码
      */
     @PostMapping("/password/forget/reset")
     public Result<Void> resetPassword(@RequestBody @Valid ResetPasswordDto dto) {
@@ -247,13 +198,6 @@ public class TUserController {
     /**
      * 分页查询用户（管理端）。
      * 未加权限前这个接口会泄露全部用户手机号，务必保持 user:manage。
-     *
-     * 返回 PageVo<TUserAdminVo>：去掉 userType 之后，列表必须带上角色，
-     * 否则管理员看不出谁是客户、谁是卖家；角色由 SQL 的 GROUP_CONCAT 一次带出，不会 N+1。
-     *
-     * 原来是 GET /user/list 直接返回整个 List，用户一多就变成全表拉取，现已改为分页
-     * （/user/page），与 /role/page、/service/skill/page 的命名和参数保持一致。
-     *
      * @param pageNum  页码
      * @param pageSize 每页条数（服务端上限 100）
      * @param phone    手机号模糊匹配，可空
@@ -269,13 +213,8 @@ public class TUserController {
     }
 
     /**
-     * 头像上传接口（需登录）
-     *
-     * 身份从 token 解析，不接受 userId 参数，防止越权覆盖他人头像。
-     * Postman: POST /user/uploadAvatar
-     *          Headers: Authorization: Bearer xxx
-     *          Body: form-data, key=file, 选择图片
-     * 请通过网关访问：http://localhost:8080/user/uploadAvatar
+     * 头像上传接口
+     * 身份从 token 解析，不接受 userId 参数，防止越权覆盖他人头像
      */
     @PostMapping("/uploadAvatar")
     public Result<String> uploadAvatar(@RequestParam("file") MultipartFile file){

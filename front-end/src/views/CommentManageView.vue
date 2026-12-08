@@ -4,22 +4,11 @@
       <div class="card__head">
         <div>
           <h2 class="card__title">评价管理</h2>
-          <p class="card__desc">
-            GET /service/comment/admin/page + PUT /service/comment/admin/hide（需要
-            <code>comment:manage</code>）
-          </p>
         </div>
         <button class="btn btn--ghost btn--sm" :disabled="loading" @click="load">
           {{ loading ? '刷新中…' : '刷新' }}
         </button>
       </div>
-
-      <div class="alert alert--info" style="margin-bottom: 14px">
-        <b>这里只有「屏蔽」，没有「删除」</b>，这是刻意的：需求要求「删除须填写理由并保留原始记录」。
-        屏蔽会把 <code>status</code> 改成 2 并记录理由，<b>原文一行不动</b>，
-        只是不再出现在用户视野里、也不再计入服务商评分。恢复后评分会一起还原。
-      </div>
-
       <div class="row" style="margin-bottom: 14px">
         <select v-model="query.status" class="select input--inline" @change="search">
           <option value="">全部状态</option>

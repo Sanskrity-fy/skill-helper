@@ -33,6 +33,20 @@ public class TConsultMessageVo {
     /*发送人id*/
     private Long fromUserId;
 
+    /**
+     * 发送人昵称。
+     *
+     * 为什么由服务端补在这里，而不是让前端拿 fromUserId 去查：
+     *   一屏可能同时出现两个人的消息，前端逐条查就是 N+1；
+     *   而且 skill-service 本来就要为用户信息跨服务调 skill-user，多带一个字段是顺手的。
+     * 取值口径与其它模块一致（UserBriefVo.displayName：昵称 → 账号兜底），
+     * 所以补完默认昵称之后，这里天然就是「靠谱的鲸鱼527」而不是一串邮箱。
+     */
+    private String fromNickname;
+
+    /*发送人头像，前端画头像用；没有则显示昵称首字*/
+    private String fromAvatar;
+
     /*接收人id*/
     private Long toUserId;
 

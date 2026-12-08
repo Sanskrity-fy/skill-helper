@@ -26,6 +26,19 @@ public class LoginVo {
 
     private String username;
 
+    /**
+     * 昵称（展示名）。
+     *
+     * 登录时就下发，是为了让右上角头像旁、聊天气泡上方这些地方能直接显示昵称，
+     * 不必再额外调一次 /user/me 拿。注册时会自动分配默认昵称，
+     * 用户也可以在「编辑资料」里改。
+     *
+     * 与 username 的分工：username 是登录凭据（不可变、全局唯一），
+     * nickname 是展示名（可改、允许重名）。前端展示优先用 nickname，
+     * 拿不到才退回 username。
+     */
+    private String nickname;
+
     private String phone;
 
     private String avatar;

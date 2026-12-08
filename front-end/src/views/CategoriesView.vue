@@ -4,9 +4,6 @@
       <div class="card__head">
         <div>
           <h2 class="card__title">技能类目</h2>
-          <p class="card__desc">
-            对应 /service/category/page（需要 skill:category:manage）。这是运营端视角，能看到禁用类目
-          </p>
         </div>
         <button class="btn" @click="openCreate">+ 新增类目</button>
       </div>
@@ -85,14 +82,13 @@
       <div class="card__head">
         <div>
           <h2 class="card__title">恢复已删除类目</h2>
-          <p class="card__desc">PUT /service/category/recover/{id}；分页接口默认只查 is_deleted = 0</p>
         </div>
       </div>
       <div class="row">
         <input v-model.trim="recoverId" class="input input--inline" placeholder="要恢复的类目 ID" />
         <button class="btn btn--ghost" @click="recover">恢复</button>
         <span class="cell-mute">
-          提示：父类目下还有子类目时，删除会被后端挡下（先删子类目）
+          提示：父类目下还有子类目时，先删子类目
         </span>
       </div>
     </section>

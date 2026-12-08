@@ -34,9 +34,6 @@ public class SendVerifyCodeVo {
 
     /**
      * 开发模式回显的验证码。
-     *
-     * 只有 skillhelper.verify-code.echo-code=true 时才有值，
-     * 生产环境恒为 null（此时前端不该展示任何验证码相关提示）。
      */
     private String debugCode;
 

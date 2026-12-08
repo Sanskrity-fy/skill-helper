@@ -19,6 +19,7 @@ import com.skillhelper.user.enums.ContactChannel;
 import com.skillhelper.user.enums.VerifyScene;
 import com.skillhelper.user.service.CaptchaService;
 import com.skillhelper.user.service.VerifyCodeService;
+import com.skillhelper.user.utils.NicknameGenerator;
 import com.skillhelper.user.entity.TRole;
 import com.skillhelper.user.entity.TUser;
 import com.skillhelper.user.entity.TUserRole;
@@ -64,9 +65,6 @@ public class TUserServiceImpl extends ServiceImpl<TUserMapper, TUser> implements
 
     /**
      * 自助注册允许的角色码白名单。
-     *
-     * 为什么不直接「查 t_role 全表让前端挑」：那样等于把 admin 也摆到注册页上，
-     * 只要请求体能自己编 roleId 就能注册出管理员。白名单写在服务端，前端拿不到也不能越权。
      */
     private static final List<String> SELF_REGISTER_ROLE_CODES = List.of("customer", "provider");
 
@@ -149,7 +147,7 @@ public class TUserServiceImpl extends ServiceImpl<TUserMapper, TUser> implements
                     "自助注册只能选择客户或卖家角色，管理员请由管理端分配");
         }
 
-        // 2. 联系方式：手机号 / 邮箱至少填一个（任务书「支持手机号或邮箱注册」）
+        // 2. 联系方式：手机号 / 邮箱至少填一个
         String phone = normalize(dto.getPhone());
         String email = normalize(dto.getEmail());
         if (phone == null && email == null) {
@@ -186,19 +184,32 @@ public class TUserServiceImpl extends ServiceImpl<TUserMapper, TUser> implements
 
         /*
          * 5.5 验证码校验（只对自助注册生效）。
-         *
-         * 【为什么放在最后】前面那几步（角色、联系方式格式、手机号/邮箱/账号是否已注册）
-         * 都是「不用发码就能判断」的错误。先报这些错，用户改完再收码，
-         * 不会出现「辛辛苦苦等来一条验证码、结果发现账号早被注册了」的浪费。
-         * 而且验证码是校验通过即作废的，放在后面能避免不必要的消耗。
          */
         if (restrictToSelfRegisterRoles) {
             checkVerifyCodes(phone, email, dto.getPhoneCode(), dto.getEmailCode());
         }
-
         // 6. 组装实体
         TUser user = new TUser();
         user.setUsername(dto.getUsername());
+        /*
+         * 默认昵称：注册时自动分配，规则见 NicknameGenerator
+         * （形容词 + 的 + 意象名词 + 3 位随机数，如「靠谱的鲸鱼527」）。
+         *
+         * 为什么要自动分配而不是留空等用户填：
+         *   昵称会出现在站内咨询、评价列表、技能卡片上。留空时那些地方只能退回显示
+         *   username，而很多人的账号是一串邮箱或纯数字 —— 聊天气泡旁边出现
+         *   「2534604584@qq.com：你好」既不礼貌也不好认。
+         *
+         * 去重靠「生成时查一次库」而不是数据库唯一索引：
+         *   昵称允许用户在「编辑资料」里自行修改，一旦有唯一索引，
+         *   改昵称撞名就会收到「数据已存在」这种莫名其妙的报错。
+         *   昵称不承担身份识别职责（身份靠 id / username），允许重名是可接受的。
+         *
+         * 管理端新增用户走的是同一个方法，所以也会自动分配 —— 否则新员工
+         * 第一次登录看到的就是一片空白。
+         */
+        user.setNickname(NicknameGenerator.generate(
+                candidate -> this.lambdaQuery().eq(TUser::getNickname, candidate).exists()));
         // BCrypt 加密后入库
         user.setPassword(PASSWORD_ENCODER.encode(dto.getPassword()));
         user.setPhone(phone);
@@ -287,6 +298,7 @@ public class TUserServiceImpl extends ServiceImpl<TUserMapper, TUser> implements
         LoginVo vo = new LoginVo();
         vo.setUserId(user.getId());
         vo.setUsername(user.getUsername());
+        vo.setNickname(user.getNickname());
         vo.setPhone(user.getPhone());
         vo.setAvatar(user.getAvatar());
         vo.setToken(jwtUtil.createToken(user.getId(), user.getUsername()));
@@ -586,12 +598,6 @@ public class TUserServiceImpl extends ServiceImpl<TUserMapper, TUser> implements
      * 规则（与 RegisterDto 的注释一致）：手机号优先。
      *   填了手机号 → 只校验手机号那个码，emailCode 即使填了也忽略；
      *   只有邮箱   → 校验邮箱那个码。
-     *
-     * 为什么不做成「两个都填就两个都验」：
-     *   收两条验证码、解两次才能注册完，体验差；而手机号本身是更强的凭证
-     *   （SIM 卡在本人手上），只要手机号验过了，邮箱是否是本人的并不影响账号安全 ——
-     *   邮箱在本系统里只用于找回密码的备用通道。
-     * 这个取舍要写进论文，不能写成「手机号和邮箱均已验证」。
      */
     private void checkVerifyCodes(String phone, String email, String phoneCode, String emailCode) {
         if (phone != null) {

@@ -4,10 +4,6 @@
       <div class="card__head">
         <div>
           <h2 class="card__title">我的收藏</h2>
-          <p class="card__desc">
-            对应 GET /service/favorite/page。失效的收藏（技能下架/删除）不会消失，
-            而是灰显并给出原因 —— 用 INNER JOIN 把它们藏掉的话，翻页总数也会跟着对不上
-          </p>
         </div>
         <button class="btn btn--ghost btn--sm" :disabled="loading" @click="load">
           {{ loading ? '刷新中…' : '刷新' }}

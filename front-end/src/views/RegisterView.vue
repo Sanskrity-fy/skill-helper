@@ -8,16 +8,10 @@
           <small>微服务技能交易平台</small>
         </div>
       </div>
-      <h2>先选角色，<br />再填写注册信息</h2>
-      <p>
-        角色不是写死的文案：它来自数据库 <code style="color: #9fb6ff">t_role</code>，
-        由 <code style="color: #9fb6ff">GET /user/roles/options</code> 下发，注册成功后直接写入
-        <code style="color: #9fb6ff">t_user_role</code>。
-      </p>
+      <h2>先选角色，再填写注册信息</h2>
       <div class="auth__points">
         <div class="auth__point"><b>客户</b>：浏览、下单、支付、申请退款</div>
         <div class="auth__point"><b>卖家</b>：发布技能、上下架、接单交付</div>
-        <div class="auth__point"><b>管理员</b>：不开放自助注册，由管理端分配</div>
       </div>
     </aside>
 

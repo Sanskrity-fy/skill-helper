@@ -4,10 +4,6 @@
       <div class="card__head">
         <div>
           <h2 class="card__title">用户列表</h2>
-          <p class="card__desc">
-            对应 GET /user/page（需要 user:manage）。返回 TUserAdminVo，角色由 SQL 一次 GROUP_CONCAT
-            带出，不再逐行查询；已从「一次拉全表」改为分页（每页上限 100）
-          </p>
         </div>
         <button class="btn" @click="openCreate">+ 新增用户</button>
       </div>

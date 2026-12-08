@@ -4,18 +4,6 @@
       <div class="card__head">
         <div>
           <h2 class="card__title">{{ isSellerTab ? '我卖出的' : '我的订单' }}</h2>
-          <p class="card__desc">
-            <template v-if="isSellerTab">
-              对应 GET /order/seller/page。按子单（{{ '{orderNo}-S{n}' }}）聚合：
-              一个子单 = 你在某张订单里的那一份，履约状态见 FulfillStatusEnum。
-              买家收货地址已模糊化，只保留区县与约 1km 精度的点位。
-            </template>
-            <template v-else>
-              对应 GET /order/page。父单状态（OrderStatusEnum）只表示「钱」：
-              WAIT_PAY 待支付 / PAYING 支付中 / PAID 已支付 / PAY_FAIL 支付失败 / CLOSED 已关闭 / FINISHED 交易完成。
-              交付进度看子单的履约状态。
-            </template>
-          </p>
         </div>
         <div class="row">
           <button class="btn btn--ghost btn--sm" :disabled="loading" @click="load">

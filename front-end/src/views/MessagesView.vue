@@ -4,10 +4,6 @@
       <div class="card__head">
         <div>
           <h2 class="card__title">消息中心</h2>
-          <p class="card__desc">
-            对应 /user/message/**。消息由各业务服务投递到 skill-user 统一落库
-            （技能审核结果、新评价、服务商回复、订单提醒等）
-          </p>
         </div>
         <div class="row" style="gap: 8px">
           <button class="btn btn--ghost btn--sm" :disabled="loading" @click="load">

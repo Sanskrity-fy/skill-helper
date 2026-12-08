@@ -29,22 +29,20 @@ import java.util.List;
 public interface TUserService extends IService<TUser> {
 
     /**
-     * 自助注册（公开接口）：校验账号/手机号唯一，并按 dto.roleId 绑定角色。
-     * 只允许选择 customer / provider，管理员角色必须走管理端分配。
+     * 自助注册
      */
     void register(RegisterDto dto);
 
     /**
-     * 管理端新增用户：与 register 的区别只有一点 —— 允许绑定任意已存在角色
-     * （包括 admin），因为调用方已经通过 user:manage 鉴权。
+     * 管理端新增用户
      */
     void createUserByAdmin(RegisterDto dto);
 
-    /** 注册页可选角色（查库，只返回 customer / provider） */
+    /** 注册页可选角色*/
     List<TRoleVo> listRegisterableRoles();
 
     /**
-     * 管理端用户分页：带角色码/角色id，支持手机号与角色过滤。
+     * 管理端用户分页：带角色码/角色id，支持手机号与角色过滤
      *
      * @param pageNum  页码，null 或 &lt;1 按 1 处理
      * @param pageSize 每页条数，null 或 &lt;1 按 10 处理，上限 100
@@ -54,40 +52,34 @@ public interface TUserService extends IService<TUser> {
     PageVo<TUserAdminVo> getUserPage(Long pageNum, Long pageSize, String phone, Long roleId);
 
     /**
-     * 登录，成功返回 token + 用户信息 + 角色/权限码。
-     * 注意：不再返回 TUser（无 token 无法完成后续鉴权）。
+     * 登录，成功返回 token + 用户信息 + 角色/权限码
      */
     LoginVo login(LoginDto dto);
 
     /**
      * 上传当前登录用户的头像。
-     * 注意：不再接收 userId 参数 —— 身份取自 token，避免越权覆盖他人头像。
+     * 注意：身份取自 token，避免越权覆盖他人头像。
      * @param file 头像文件
      * @return 头像url
      */
     String uploadAvatar(MultipartFile file);
 
     /**
-     * 修改当前登录用户的密码。
-     *
-     * 身份取自 token，必须校验原密码 —— 见 ChangePasswordDto 的类注释。
-     * 新密码同样用 BCrypt 加盐哈希后落库，数据库里永远不出现明文。
+     * 修改当前登录用户的密码
+     * 身份取自 token，必须校验原密码
      *
      * @param dto 原密码 + 新密码
      */
     void changePassword(ChangePasswordDto dto);
 
     /**
-     * 个人资料维护（个人中心）：真实姓名 / 昵称 / 手机号 / 邮箱。
-     *
-     * 字段语义：null = 不修改，"" = 清空。详见 UpdateProfileDto。
+     * 个人资料维护（个人中心）：真实姓名 / 昵称 / 手机号 / 邮箱
      */
     void updateProfile(UpdateProfileDto dto);
 
     /**
      * 密码找回第一步：校验「账号 + 绑定的手机号/邮箱」+ 发往该联系方式的验证码，
      * 通过后下发一次性重置凭证（Redis，10 分钟有效）。
-     *
      * @return 重置凭证，第二步用它来设置新密码
      */
     String verifyForget(ResetPasswordVerifyDto dto);

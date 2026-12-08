@@ -4,10 +4,6 @@
       <div class="card__head">
         <div>
           <h2 class="card__title">技能市场</h2>
-          <p class="card__desc">
-            对应 GET /service/skill/market/page：只展示<b>已上架</b>且<b>类目启用</b>的技能，
-            每张卡带类目、价格、交付周期、销量、评分，以及卖家昵称与<b>已脱敏</b>的手机号
-          </p>
         </div>
         <div class="row">
           <button class="btn btn--ghost btn--sm" :disabled="loading" @click="load">

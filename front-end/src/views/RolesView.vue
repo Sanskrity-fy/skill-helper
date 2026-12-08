@@ -4,14 +4,13 @@
       <div class="card__head">
         <div>
           <h2 class="card__title">角色列表</h2>
-          <p class="card__desc">对应 /role/page（需要 role:manage，整类方法都受保护）</p>
         </div>
         <button class="btn" @click="openCreate">+ 新增角色</button>
       </div>
 
       <div v-if="loading" class="loading">加载中…</div>
       <div v-else-if="!rows.length" class="empty">
-        暂无角色。可参考 sql/rbac.sql 里的 customer / provider / admin 三个角色初始化。
+        暂无角色
       </div>
       <div v-else class="table-wrap">
         <table class="data">
@@ -56,7 +55,6 @@
       <div class="card__head">
         <div>
           <h2 class="card__title">恢复已删除角色</h2>
-          <p class="card__desc">PUT /role/recover/{id}</p>
         </div>
       </div>
       <div class="row">
@@ -81,10 +79,6 @@
         <div class="field">
           <label class="field__label">描述</label>
           <textarea v-model="form.description" class="textarea" style="min-height: 72px"></textarea>
-        </div>
-        <div class="alert alert--info">
-          注意：<code>PUT /role/update</code> 在 XML 里是<b>全字段覆盖</b>
-          （role_name、role_code、description 一起 SET），所以这里始终提交三个字段。
         </div>
         <div class="row row--end" style="margin-top: 14px">
           <button type="button" class="btn btn--ghost" @click="modalVisible = false">取消</button>

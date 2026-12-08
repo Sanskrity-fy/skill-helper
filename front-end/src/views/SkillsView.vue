@@ -4,9 +4,6 @@
       <div class="card__head">
         <div>
           <h2 class="card__title">我的技能</h2>
-          <p class="card__desc">
-            对应 /service/skill/page —— 结果永远被限制在当前登录用户名下；发布后状态固定为「待审核」
-          </p>
         </div>
         <button class="btn" @click="openCreate">+ 发布技能</button>
       </div>
@@ -31,7 +28,7 @@
 
       <div v-if="loading" class="loading">加载中…</div>
       <div v-else-if="!rows.length" class="empty">
-        还没有技能。点击右上角「发布技能」，发布后由管理端审核（status=0 待审核）。
+        还没有技能。点击右上角「发布技能」，发布后由管理端审核。
       </div>
       <div v-else class="table-wrap">
         <table class="data">
@@ -56,7 +53,6 @@
               </td>
               <td>
                 <div class="cell-strong">{{ row.skillTitle }}</div>
-                <div class="cell-mute" style="font-size: 12px">ID {{ row.id }} · 用户 {{ row.userId }}</div>
                 <div v-if="row.deliverCycle" class="cell-mute" style="font-size: 12px">
                   交付周期 {{ row.deliverCycle }} 天
                 </div>
@@ -117,9 +113,6 @@
       <div class="card__head">
         <div>
           <h2 class="card__title">已删除的技能</h2>
-          <p class="card__desc">
-            列表接口只返回未删除数据（is_deleted = 0），恢复需要知道 id：PUT /service/skill/recover/{id}
-          </p>
         </div>
       </div>
       <div class="row">
@@ -195,7 +188,7 @@
         <div class="field">
           <label class="field__label">单价（元）<span class="req">*</span></label>
           <input v-model="form.price" class="input" inputmode="decimal" placeholder="如 199.00，最多两位小数" />
-          <span class="field__hint">后端要求 &gt; 0，且小数位最多 2 位（price.scale() &gt; 2 会报错）</span>
+          <span class="field__hint">要求 &gt; 0，且小数位最多 2 位</span>
         </div>
 
         <div class="field">
@@ -208,15 +201,8 @@
           </div>
           <input ref="coverInput" type="file" accept="image/*" hidden @change="onCoverChange" />
           <img v-if="form.coverImg" :src="form.coverImg" class="cover-preview" alt="封面预览" />
-          <span class="field__hint">POST /service/skill/uploadCover（OSS），限制 5MB</span>
+          <span class="field__hint">限制 5MB</span>
         </div>
-
-        <div class="alert alert--info">
-          技能状态只有管理端能置为「上架」。你自己能做的三种迁移：
-          <b>上架 → 下架</b>、<b>已下架 → 重新提交审核</b>、<b>审核驳回 → 改完重提</b>。
-          想要上架，必须等运营在「技能审核」里通过。
-        </div>
-
         <div class="row row--end">
           <button type="button" class="btn btn--ghost" @click="modalVisible = false">取消</button>
           <button type="submit" class="btn" :disabled="saving">{{ saving ? '提交中…' : '保存' }}</button>

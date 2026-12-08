@@ -168,7 +168,7 @@ public class TConsultServiceImpl implements TConsultService {
             if (exist != null) {
                 log.debug("重复发送已忽略，返回原消息: sessionId={}, clientMsgId={}",
                         session.getId(), message.getClientMsgId());
-                return toMessageVo(exist, me);
+                return withSenderInfo(toMessageVo(exist, me));
             }
             throw new BizException(ResultCode.DUPLICATE_KEY.getCode(), "消息重复提交");
         }
@@ -191,7 +191,7 @@ public class TConsultServiceImpl implements TConsultService {
         boolean toBuyer = peerId.equals(session.getBuyerUserId());
         sessionMapper.updateLastMsg(session.getId(), message.getId(), preview(content), toBuyer);
 
-        TConsultMessageVo vo = toMessageVo(message, me);
+        TConsultMessageVo vo = withSenderInfo(toMessageVo(message, me));
 
         // ---------------------------------------------------------------
         // 【要推送的对象必须是「接收人视角」的 VO，不能复用发给发送人的那个】
@@ -207,7 +207,7 @@ public class TConsultServiceImpl implements TConsultService {
         //   event:message
         //   data:{"id":8,...,"fromMe":true,...}   ← 推给卖家3，却是 true
         // ---------------------------------------------------------------
-        TConsultMessageVo receiverVo = toMessageVo(message, peerId);
+        TConsultMessageVo receiverVo = withSenderInfo(toMessageVo(message, peerId));
 
         // 事务提交后再推送（AFTER_COMMIT），顺序保证对方点进来能查到这条消息
         eventPublisher.publishEvent(new ConsultMessageCreatedEvent(peerId, receiverVo));
@@ -355,7 +355,49 @@ public class TConsultServiceImpl implements TConsultService {
         if (rows == null || rows.isEmpty()) {
             return List.of();
         }
-        return rows.stream().map(r -> toMessageVo(r, me)).toList();
+        List<TConsultMessageVo> list = new ArrayList<>(rows.stream().map(r -> toMessageVo(r, me)).toList());
+        fillSenderInfo(list);
+        return list;
+    }
+
+    /**
+     * 给一批消息补「发送人昵称 / 头像」。
+     *
+     * 一次 RPC 取本屏所有发送人，而不是每条消息查一次 —— 一屏消息里
+     * 通常只有两个人（买家 + 卖家），去重后就是一次批量调用。
+     *
+     * 拿不到信息时降级为「用户{id}」而不是留空：
+     *   聊天气泡上方空一块会让人以为界面渲染坏了；
+     *   显示一个能区分人的标识（哪怕不够好看）至少还能看懂是谁在说话。
+     */
+    private void fillSenderInfo(List<TConsultMessageVo> list) {
+        if (list == null || list.isEmpty()) {
+            return;
+        }
+        List<Long> senderIds = list.stream()
+                .map(TConsultMessageVo::getFromUserId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        Map<Long, UserBriefVo> briefMap = loadBriefs(senderIds);
+        list.forEach(vo -> {
+            UserBriefVo brief = briefMap.get(vo.getFromUserId());
+            if (brief != null) {
+                vo.setFromNickname(brief.getDisplayName());
+                vo.setFromAvatar(brief.getAvatar());
+            } else {
+                vo.setFromNickname(vo.getFromUserId() == null ? "未知用户" : "用户" + vo.getFromUserId());
+            }
+        });
+    }
+
+    /** 单条消息补发送人信息（发送接口与 SSE 推送用） */
+    private TConsultMessageVo withSenderInfo(TConsultMessageVo vo) {
+        if (vo == null) {
+            return null;
+        }
+        fillSenderInfo(new ArrayList<>(List.of(vo)));
+        return vo;
     }
 
     private TConsultSessionVo toSessionVo(TConsultSession row, Long me, Map<Long, UserBriefVo> briefMap) {

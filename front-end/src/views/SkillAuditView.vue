@@ -4,11 +4,6 @@
       <div class="card__head">
         <div>
           <h2 class="card__title">技能审核</h2>
-          <p class="card__desc">
-            GET /service/skill/audit/page + PUT /service/skill/audit + GET
-            /service/skill/audit/trail/{id}（需要 <code>skill:audit</code>）。
-            这是跨用户的列表，卖家侧的 /service/skill/page 只看得到自己的技能
-          </p>
         </div>
         <button class="btn btn--ghost btn--sm" :disabled="loading" @click="load">
           {{ loading ? '刷新中…' : '刷新' }}
@@ -31,13 +26,6 @@
           @keyup.enter="search"
         />
         <button class="btn btn--ghost" @click="search">查询</button>
-      </div>
-
-      <div class="alert alert--info" style="margin-bottom: 14px">
-        <b>通过</b> = status 1（上架，客户才看得到）；<b>驳回</b> = status 3（内容不合规，
-        卖家可见理由并可改完重提）；<b>强制下架</b> = status 2（已上架后发现违规）。
-        驳回与强制下架都<b>必须填写理由</b>，否则卖家不知道该改什么。
-        每次操作都会写一条审核流水，可在「审核记录」里追溯。
       </div>
 
       <div v-if="loading" class="loading">加载中…</div>

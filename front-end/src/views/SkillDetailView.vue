@@ -67,7 +67,6 @@
         <div class="card__head">
           <div>
             <h2 class="card__title">服务说明</h2>
-            <p class="card__desc">对应 GET /service/skill/market/{id} 返回的交付三要素</p>
           </div>
         </div>
 
@@ -99,7 +98,7 @@
           <div>
             <h2 class="card__title">服务商</h2>
             <p class="card__desc">
-              联系方式脱敏展示，避免站外交易；点右侧可查看 TA 的全部在售技能
+                右侧可查看 TA 的全部在售技能
             </p>
           </div>
           <RouterLink :to="`/seller/${skill.sellerUserId}`" class="btn btn--ghost btn--sm">
@@ -130,9 +129,6 @@
         <div class="card__head">
           <div>
             <h2 class="card__title">用户评价</h2>
-            <p class="card__desc">
-              只统计「正常展示」的评价；被平台屏蔽的评价不计入评分
-            </p>
           </div>
           <div class="row" style="gap: 6px">
             <button

@@ -34,7 +34,14 @@ export const useAuthStore = defineStore('auth', {
     isAdmin: (s) => (s.user?.roles ?? []).includes('admin'),
     isProvider: (s) => (s.user?.roles ?? []).includes('provider'),
     isCustomer: (s) => (s.user?.roles ?? []).includes('customer'),
-    displayName: (s) => s.user?.username || '未登录'
+    /*
+     * 展示名优先用昵称，拿不到才退回账号。
+     *
+     * 分工：username 是登录凭据（不可改、唯一），nickname 是展示名（可改、允许重名）。
+     * 注册时会自动分配默认昵称（后端 NicknameGenerator），所以正常情况下这里
+     * 显示的是「靠谱的鲸鱼527」这类名字，而不是一串邮箱/数字账号。
+     */
+    displayName: (s) => s.user?.nickname || s.user?.username || '未登录'
   },
 
   actions: {
@@ -65,6 +72,9 @@ export const useAuthStore = defineStore('auth', {
       this.user = {
         userId: vo.userId,
         username: vo.username,
+        // 昵称必须在登录时一起存下来：displayName 优先用它，
+        // 否则右上角与聊天气泡只能显示 username（很多人是邮箱/数字前缀）
+        nickname: vo.nickname,
         phone: vo.phone,
         avatar: vo.avatar,
         roles: vo.roles ?? [],
