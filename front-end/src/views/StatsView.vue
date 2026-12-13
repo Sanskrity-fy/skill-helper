@@ -1,17 +1,5 @@
 <template>
   <div class="stack">
-    <!--
-      打印 / 导出 PDF 时才显示的报表表头。
-      屏幕上 display:none（见 main.css 的 .print-only），
-      导出时纸张上却没有这行信息就没法说明「这份报表统计的是哪段时间」。
-    -->
-    <div class="print-only print-head">
-      <h1>平台运营数据报告</h1>
-      <p>
-        统计区间：{{ rangeLabel }}　|　数据截止：{{ overview?.statDate || '暂无采集数据' }}　|　生成时间：{{ generatedAt }}
-      </p>
-    </div>
-
     <!-- ==================== 工具条 ==================== -->
     <section class="card">
       <div class="card__head">
@@ -51,10 +39,11 @@
         <span v-if="collectedHint" class="tag tag--ok">{{ collectedHint }}</span>
       </div>
 
-      <!-- 导出说明：只在屏幕上显示，纸张上不需要 -->
+      <!-- 导出说明：只在屏幕上显示 -->
       <p class="field__hint no-print">
-        导出 PDF 会打开浏览器打印窗口，在「目标打印机」里选择「另存为 PDF」即可保存为
-        A4 文件；页面已针对打印排版（去掉侧边栏、图表按纸宽重排、卡片不跨页）。
+        导出会先打开一份独立的 A4 报表（封面抬头、指标表、图表、日明细），
+        在打印窗口里选择「另存为 PDF」即可保存；它不是在当前页面上截图，
+        文字是矢量文字、图表按纸宽重新排版。
       </p>
 
       <div v-if="missingSources.length" class="alert alert--warn" style="margin-top: 12px">
@@ -170,12 +159,34 @@
         {{ categoryEmptyHint(skillRows, '这些日期内没有新建技能（技能本身带类目）') }}
       </div>
     </section>
+
+    <!-- 导出用的独立报表，teleport 到 body，屏幕上是 A4 预览，打印时只留它 -->
+    <StatReport
+      v-if="reporting"
+      :range-label="rangeLabel"
+      :stat-date="overview?.statDate || ''"
+      :generated-at="generatedAt"
+      :metrics="metrics"
+      :table-rows="reportTable"
+      :order-option="orderOption"
+      :user-option="userOption"
+      :skill-pie-option="skillPieOption"
+      :category-bar-option="categoryBarOption"
+      :skill-trend-option="skillTrendOption"
+      :has-order-data="hasOrderData"
+      :has-user-data="hasUserData"
+      :has-skill-pie="hasSkillPie"
+      :category-rank="categoryRank"
+      :skill-trend="skillTrend"
+      @close="finishPrint"
+    />
   </div>
 </template>
 
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import EChart from '../components/EChart.vue'
+import StatReport from '../components/StatReport.vue'
 import { resizeAllCharts } from '../utils/chartRegistry'
 import { getStatOverview, getStatTrend, collectStat } from '../api/stat'
 import { listEnabledCategories } from '../api/category'
@@ -203,6 +214,8 @@ const collectedHint = ref('')
 const rangeDays = ref(30)
 /** 导出 PDF 期间为 true：禁用按钮，防止连点弹出多个打印窗口 */
 const exporting = ref(false)
+/** 是否展示独立的 A4 报表（导出预览 + 打印内容） */
+const reporting = ref(false)
 /** 报表表头上的生成时间，只在点导出时取一次（不能放 computed，否则每帧都变） */
 const generatedAt = ref('')
 
@@ -531,6 +544,18 @@ const skillTrend = computed(() => {
 })
 const skillTrendOption = computed(() => buildSkillTrendOption(skillTrend.value))
 
+/** 日明细表：给导出的 PDF 报表用，缺失日期保留「—」 */
+const reportTable = computed(() => {
+  const skillNew = alignSeries(skillRows.value, dateAxis.value, (r) => Number(r.count || 0))
+  return dateAxis.value.map((d, i) => ({
+    date: d,
+    users: userSeries.value[i],
+    orders: orderSeries.value.count[i],
+    amount: orderSeries.value.amount[i],
+    skills: skillNew[i]
+  }))
+})
+
 /* ==================================================================
  * 手动补采
  * ================================================================== */
@@ -562,41 +587,44 @@ onMounted(loadAll)
 /* ==================================================================
  * 导出 PDF
  * ==================================================================
- * 实现方式是「切到打印布局 → 让图表按新尺寸重绘 → 调浏览器打印」，
- * 由用户在打印对话框里选「另存为 PDF」。为什么不引 jsPDF 之类的库，见 main.css 里的说明。
+ * 不再「把当前页面直接打印」，而是渲染一份独立的 A4 报表（StatReport.vue）：
+ *   1. 报表有固定模板：抬头 → 核心指标表 → 图表 → 日明细表 → 脚注；
+ *   2. 报表结构是真实 DOM，打印出来是矢量文字与排版，不是页面截图；
+ *   3. 屏幕上先作为 A4 预览展示，用户确认后在打印窗口选「另存为 PDF」。
  *
- * 这条链路上有三个必须按顺序做的事，缺一个就会出错：
- *   1. 先给 body 加 .printing，让侧边栏消失、并排图改单列；
- *   2. 等两帧，确保浏览器已经把新布局算完（拿 v-if 刚渲染出来的节点尤其需要）；
- *   3. 再调 resizeAllCharts()，否则 echarts 仍按屏幕宽度画布，纸上右侧会空一条白边。
+ * 顺序上必须：先把报表挂出来 → 等布局稳定 → resizeAllCharts() → 再 print()，
+ * 否则 ECharts 会按 0 宽画布初始化，纸上就是空白。
  */
 const PRINT_CLASS_HOLD_MS = 30_000
+let printFinished = false
 
 function nextFrame() {
   return new Promise((resolve) => requestAnimationFrame(() => resolve()))
 }
 
+/** 收尾：撤掉打印样式、卸载报表、把图表恢复到屏幕尺寸 */
+function finishPrint() {
+  if (printFinished) return
+  printFinished = true
+  window.removeEventListener('afterprint', finishPrint)
+  document.body.classList.remove('reporting')
+  reporting.value = false
+  exporting.value = false
+  nextFrame().then(() => resizeAllCharts())
+}
+
 async function exportPdf() {
   if (exporting.value || loading.value) return
   exporting.value = true
+  printFinished = false
   generatedAt.value = new Date().toLocaleString('zh-CN', { hour12: false })
+  window.addEventListener('afterprint', finishPrint)
 
-  // 幂等收尾：afterprint 与定时兜底可能都会调，谁先到算谁
-  let finished = false
-  const finish = () => {
-    if (finished) return
-    finished = true
-    window.removeEventListener('afterprint', finish)
-    document.body.classList.remove('printing')
-    // 布局恢复后要把图表也还原成屏幕尺寸，否则会一直停在打印时的宽度
-    nextFrame().then(() => resizeAllCharts())
-    exporting.value = false
-  }
+  document.body.classList.add('reporting')
+  reporting.value = true
 
-  window.addEventListener('afterprint', finish)
-
-  document.body.classList.add('printing')
   try {
+    // 等两帧让 Teleport 内容与 ECharts 容器完成布局，再多等一帧给 ResizeObserver
     await nextFrame()
     await nextFrame()
     resizeAllCharts()
@@ -604,22 +632,17 @@ async function exportPdf() {
     window.print()
   } catch (e) {
     toastError(e, '导出失败，请改用 Ctrl+P')
-    finish()
+    finishPrint()
     return
   }
 
-  /*
-   * Chrome/Edge 的 print() 会一直阻塞到打印对话框关闭，afterprint 也一定会派发；
-   * 但个别浏览器（或弹窗被拦截时）可能不派发，那样 body 会永久停在 .printing 上，
-   * 页面看起来像侧边栏「消失」了。用一个较长的兜底定时器把它救回来。
-   * 取 30 秒是为了给用户足够时间在对话框里操作，不会提前打断。
-   */
-  setTimeout(finish, PRINT_CLASS_HOLD_MS)
+  // 个别浏览器/弹窗被拦截时 afterprint 可能不派发，用较长兜底恢复页面
+  setTimeout(finishPrint, PRINT_CLASS_HOLD_MS)
 }
 
 onBeforeUnmount(() => {
-  // 路由切走时若还挂着打印样式，会污染下一次进入的页面
-  document.body.classList.remove('printing')
+  // 路由切走时若还挂着报表样式，会污染下一次进入的页面
+  document.body.classList.remove('reporting')
 })
 
 /**

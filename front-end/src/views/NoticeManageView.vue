@@ -88,22 +88,12 @@
         </table>
       </div>
 
-      <div v-if="total > pageSize" class="notice-manage__pager">
-        <button class="btn btn--ghost btn--sm" type="button" :disabled="page <= 1 || loading" @click="load(page - 1)">
-          上一页
-        </button>
-        <span class="notice-manage__pager-text">
-          第 {{ page }} / {{ Math.ceil(total / pageSize) }} 页 · 共 {{ total }} 条
-        </span>
-        <button
-          class="btn btn--ghost btn--sm"
-          type="button"
-          :disabled="page >= Math.ceil(total / pageSize) || loading"
-          @click="load(page + 1)"
-        >
-          下一页
-        </button>
-      </div>
+      <PaginationBar
+        :page-num="page"
+        :page-size="pageSize"
+        :total="total"
+        @change="onPageChange"
+      />
     </section>
 
     <!-- 新建 / 编辑 -->
@@ -176,6 +166,7 @@
 <script setup>
 import { onMounted, reactive, ref } from 'vue'
 import AppModal from '../components/AppModal.vue'
+import PaginationBar from '../components/PaginationBar.vue'
 import { formatDateTime } from '../utils/format'
 import { noticeStatusMeta, noticeTypeMeta } from '../utils/constants'
 import { toast, toastError } from '../utils/toast'
@@ -233,6 +224,16 @@ async function load(targetPage = 1) {
   } finally {
     loading.value = false
   }
+}
+
+/** 分页栏：切换页码直接加载；改每页条数时回到第 1 页 */
+function onPageChange(target, size) {
+  if (size && size !== pageSize.value) {
+    pageSize.value = size
+    load(1)
+    return
+  }
+  load(target)
 }
 
 function resetFilters() {
@@ -337,19 +338,6 @@ onMounted(() => load(1))
   font-size: 13px;
   line-height: 1.7;
   resize: vertical;
-}
-
-.notice-manage__pager {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  margin-top: 14px;
-}
-
-.notice-manage__pager-text {
-  font-size: 12px;
-  color: var(--ink-mute);
 }
 
 @media (max-width: 900px) {
