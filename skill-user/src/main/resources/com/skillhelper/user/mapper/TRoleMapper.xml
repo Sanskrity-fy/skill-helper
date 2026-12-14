@@ -53,4 +53,13 @@
         </foreach>
         ORDER BY id ASC
     </select>
+
+    <!-- 自助注册不再让用户选身份，统一取 customer 角色 -->
+    <select id="selectByRoleCode" resultType="com.skillhelper.user.entity.TRole">
+        SELECT id, role_name, role_code, description, is_deleted, create_time, update_time
+        FROM t_role
+        WHERE is_deleted = 0
+          AND role_code = #{roleCode}
+        LIMIT 1
+    </select>
 </mapper>

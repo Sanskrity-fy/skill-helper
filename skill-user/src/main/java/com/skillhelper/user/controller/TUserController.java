@@ -7,6 +7,7 @@ import com.skillhelper.common.result.Result;
 import com.skillhelper.common.result.ResultCode;
 import com.skillhelper.common.utils.ResultUtil;
 import com.skillhelper.user.dto.ChangePasswordDto;
+import com.skillhelper.user.dto.LoginByCodeDto;
 import com.skillhelper.user.dto.LoginDto;
 import com.skillhelper.user.dto.RegisterDto;
 import com.skillhelper.user.dto.ResetPasswordDto;
@@ -68,7 +69,10 @@ public class TUserController {
         return ResultUtil.success(captchaService.generate());
     }
 
-    /** 注册 */
+    /**
+     * 注册。
+     * 账号由系统随机分配；用户之后用手机号或邮箱登录，账号在个人中心展示。
+     */
     @PostMapping("/register")
     public Result<Void> register(@RequestBody @Valid RegisterDto dto) {
         userService.register(dto);
@@ -95,8 +99,17 @@ public class TUserController {
     }
 
     /**
-     * 注册页的角色选项（公开）。
-     *
+     * 验证码登录（公开）：手机号/邮箱 + 验证码。
+     * 账号是系统随机分配的，大多数用户记不住，这条是主登录路径。
+     */
+    @PostMapping("/login/code")
+    public Result<LoginVo> loginByCode(@RequestBody @Valid LoginByCodeDto dto) {
+        return ResultUtil.success(userService.loginByCode(dto));
+    }
+
+    /**
+     * 可选角色列表（公开）。
+     * 注册页已不再让用户选身份，这个接口现在给管理端「新增用户」的角色下拉做降级数据。
      */
     @GetMapping("/roles/options")
     public Result<List<TRoleVo>> registerRoleOptions() {

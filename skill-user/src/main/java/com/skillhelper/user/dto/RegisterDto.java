@@ -1,7 +1,6 @@
 package com.skillhelper.user.dto;
 
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
@@ -17,13 +16,19 @@ import lombok.Data;
 /**
  * 注册入参。
  *
- * 角色通过 roleId 指定
- * 由 GET /user/roles/options 查库下发），注册成功后由 Service 直接写 t_user_role
+ * 自助注册不接受账号与角色：账号由系统随机分配（返回值带回给页面），
+ * 角色统一写默认的 customer；管理端新增用户时才通过 username / roleId 指定。
+ * 注册成功后由 Service 直接写 t_user_role。
  */
 @Data
 public class RegisterDto {
 
-    @NotBlank(message = "账号不能为空")
+    /**
+     * 账号。
+     *
+     * 自助注册不填也不用填：由系统随机分配一个纯数字账号并回传（类似 QQ 号）。
+     * 管理端新增用户必须填，前端会照常做非空与重名校验。
+     */
     private String username;
 
     @NotBlank(message = "密码不能为空")
@@ -60,9 +65,9 @@ public class RegisterDto {
     /**
      * 角色id（t_role.id）。
      *
-     * 自助注册（POST /user/register）只允许 customer(客户) / provider(卖家)，
-     * 管理端新增用户（POST /user，需要 user:manage）允许任意已存在角色。
+     * 自助注册（POST /user/register）不再使用该字段：用户不能自选身份，
+     * 后端统一按默认的 customer 角色落库，卖家身份由管理端分配。
+     * 管理端新增用户（POST /user，需要 user:manage）必须传，且允许任意已存在角色。
      */
-    @NotNull(message = "请选择角色")
     private Long roleId;
 }

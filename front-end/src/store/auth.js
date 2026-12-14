@@ -66,6 +66,13 @@ export const useAuthStore = defineStore('auth', {
       return vo
     },
 
+    /** 验证码登录（手机号/邮箱 + 验证码），会话处理与密码登录一致 */
+    async loginByCode(form) {
+      const vo = await userApi.loginByCode(form)
+      this.setSession(vo)
+      return vo
+    },
+
     setSession(vo) {
       this.token = vo.token || ''
       localStorage.setItem(TOKEN_KEY, this.token)

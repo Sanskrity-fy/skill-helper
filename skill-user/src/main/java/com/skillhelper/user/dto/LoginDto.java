@@ -25,6 +25,7 @@ import lombok.Data;
 @Data
 public class LoginDto {
 
+    /** 账号（系统分配的纯数字号，个人中心可查看）；手机号/邮箱请走验证码登录 */
     @NotBlank(message = "账号不能为空")
     private String username;
 

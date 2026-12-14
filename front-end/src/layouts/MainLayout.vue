@@ -118,7 +118,7 @@
     <!-- 编辑资料 -->
     <AppModal v-model="profileVisible" title="编辑资料" width="460px">
       <p class="field__hint" style="margin-top: 0">
-        账号（{{ auth.user?.username }}）是登录凭据，不在此处修改。
+        账号（{{ auth.user?.username }}）由系统分配，不能修改；登录也可以用手机号或邮箱收验证码。
         手机号与邮箱<strong>至少保留一个</strong>，否则将无法找回密码。
       </p>
       <div class="field">

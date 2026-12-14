@@ -11,7 +11,9 @@ import com.skillhelper.user.notify.SmtpCodeNotifier;
 import com.skillhelper.user.service.VerifyCodeService;
 import com.skillhelper.user.utils.ContactMask;
 import com.skillhelper.user.vo.SendVerifyCodeVo;
+import jakarta.mail.AuthenticationFailedException;
 import lombok.extern.slf4j.Slf4j;
+import org.eclipse.angus.mail.smtp.SMTPSendFailedException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
@@ -370,6 +372,16 @@ public class VerifyCodeServiceImpl implements VerifyCodeService {
     }
 
     private static String shortMessage(Exception e) {
+        // SMTP 的原始报错是英文 + 一长串协议码，直接甩给用户完全没法处理，这里翻译常见几种。
+        // 550：QQ/163 在「收件地址不存在、该号码没开通邮箱」时都返回它
+        if (e instanceof SMTPSendFailedException && String.valueOf(e.getMessage()).contains("550")) {
+            return "收件邮箱不存在或被拒收，请检查邮箱地址是否填写正确（QQ 号需已开通 QQ 邮箱）";
+        }
+        if (e instanceof AuthenticationFailedException
+                || String.valueOf(e.getMessage()).contains("535")) {
+            return "发件邮箱认证失败，请检查账号与授权码是否有效";
+        }
+
         String message = e.getMessage();
         if (message == null || message.isBlank()) {
             return e.getClass().getSimpleName();

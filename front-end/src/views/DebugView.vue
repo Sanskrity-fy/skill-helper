@@ -84,7 +84,7 @@ const results = reactive({})
 
 const endpoints = [
   { method: 'GET', path: '/user/me', need: '' },
-  { method: 'GET', path: '/user/roles/options', need: '公开（注册页角色下拉）' },
+  { method: 'GET', path: '/user/roles/options', need: '公开（角色下拉降级数据）' },
   { method: 'GET', path: '/user/address/list', need: '仅需登录（我的收货地址）' },
   { method: 'GET', path: '/user/page?pageNum=1&pageSize=10', need: PERM.USER_MANAGE },
   { method: 'GET', path: '/role/page?pageNum=1&pageSize=10', need: PERM.ROLE_MANAGE },

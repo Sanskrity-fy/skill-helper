@@ -51,7 +51,7 @@ import { toast, toastError } from '../utils/toast'
  * 组件自己负责调用发送接口，父组件只要给「发给谁、什么场景」：
  *   target  —— 手机号或邮箱（父组件的输入框值）
  *   channel —— phone / email
- *   scene   —— register / reset
+ *   scene   —— register / reset / login
  *   username—— 仅 scene=reset 需要（服务端用它校验联系方式归属）
  */
 const props = defineProps({
@@ -61,7 +61,7 @@ const props = defineProps({
   required: { type: Boolean, default: true },
   /** phone / email */
   channel: { type: String, default: 'phone' },
-  /** register / reset */
+  /** register / reset / login */
   scene: { type: String, default: 'register' },
   /** 接收验证码的手机号或邮箱 */
   target: { type: String, default: '' },

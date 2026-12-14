@@ -29,10 +29,12 @@ npm run build        # 产物在 dist/
 
 `t_user.user_type` 已删除（DDL：`sql/drop_user_type.sql`），身份只由 `t_user_role` 表达：
 
-- 注册页角色卡片来自 `GET /user/roles/options`（网关白名单，未登录可调，只返回 customer / provider）；
-- 选中后随 `roleId` 提交 `POST /user/register`，后端同一事务写 `t_user` + `t_user_role`；
-- 服务端按同一份白名单再校验一次，改参数也注册不出管理员；
-- 管理端新增用户不受白名单限制；
+- 注册页不再让用户选身份：`POST /user/register` 忽略 `roleId`，后端统一落成 customer，
+  卖家身份由管理端在「用户管理 → 分配角色」里开通；
+- `GET /user/roles/options`（网关白名单，未登录可调，只返回 customer / provider）
+  现在只作为管理端新增用户时的角色下拉降级数据；
+- 后端同一事务写 `t_user` + `t_user_role`；
+- 管理端新增用户不受白名单限制，可指定任意已存在角色；
 - 历史账号用 `sql/bind_legacy_roles.sql` 补绑（可重复执行）。
 
 ## 三、技能状态机（谁能改状态）
@@ -178,7 +180,7 @@ alipay:
 | 页面 | 路由 | 主要接口 | 需要的身份 |
 | --- | --- | --- | --- |
 | 登录 | `/login` | `POST /user/login` | 白名单 |
-| 注册（先选角色） | `/register` | `GET /user/roles/options`、`POST /user/register` | 白名单 |
+| 注册（默认客户） | `/register` | `POST /user/register` | 白名单 |
 | 工作台 | `/dashboard` | `GET /user/me`、`POST /user/uploadAvatar` | 登录 |
 | 收货/送货地址 | `/address` | `/user/address/**` | 登录 |
 | 技能市场 | `/market` | `GET /service/skill/market/page` | 登录 + 客户或管理员 |

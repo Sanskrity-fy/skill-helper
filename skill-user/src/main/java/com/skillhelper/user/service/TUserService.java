@@ -2,6 +2,7 @@ package com.skillhelper.user.service;
 
 import com.baomidou.mybatisplus.spring.service.IService;
 import com.skillhelper.user.dto.ChangePasswordDto;
+import com.skillhelper.user.dto.LoginByCodeDto;
 import com.skillhelper.user.dto.LoginDto;
 import com.skillhelper.user.dto.RegisterDto;
 import com.skillhelper.user.dto.ResetPasswordDto;
@@ -29,9 +30,17 @@ import java.util.List;
 public interface TUserService extends IService<TUser> {
 
     /**
-     * 自助注册
+     * 自助注册。
+     *
+     * 账号不由用户填写，由系统随机分配（类似 QQ 号）；
+     * 用户用手机号或邮箱 + 密码登录，登录后可在个人中心看到账号。
      */
     void register(RegisterDto dto);
+
+    /**
+     * 验证码登录：手机号/邮箱 + 验证码
+     */
+    LoginVo loginByCode(LoginByCodeDto dto);
 
     /**
      * 管理端新增用户

@@ -112,14 +112,14 @@ jwt:
   secret: ${jwt.secret}
 
 # 免登录白名单，Ant 风格，逗号分隔。
-# /user/roles/options 是注册页的角色下拉（查库，只返回客户/卖家），
-# 注册页在未登录状态下就要调用它，所以必须放行。
+# /user/roles/options 是角色下拉数据（查库，只返回客户/卖家），未登录也要可读，
+# 所以必须放行。
 # /user/captcha 是登录页的图形验证码，登录前就要取。
 # /user/password/forget/** 是「忘记密码」的两个步骤，用户此时正是登不进来的状态。
 # /pay/alipay/notify 是支付宝服务器的异步回调，不可能带我们的 JWT；
 # 它的安全性靠验签 + app_id 校验，而不是登录态。
 auth:
-  whitelist: /user/login,/user/register,/user/roles/options,/user/captcha,/user/verify-code,/user/password/forget/verify,/user/password/forget/reset,/pay/alipay/notify
+  whitelist: /user/login,/user/login/code,/user/register,/user/roles/options,/user/captcha,/user/verify-code,/user/password/forget/verify,/user/password/forget/reset,/pay/alipay/notify
 
   # 允许从 query 参数（?token=xxx）取 token 的路径，Ant 风格，逗号分隔。
   #

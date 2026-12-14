@@ -9,6 +9,7 @@ import com.skillhelper.common.oss.OssUtil;
 import com.skillhelper.common.result.ResultCode;
 import com.skillhelper.user.auth.DbPermissionProvider;
 import com.skillhelper.user.dto.ChangePasswordDto;
+import com.skillhelper.user.dto.LoginByCodeDto;
 import com.skillhelper.user.dto.LoginDto;
 import com.skillhelper.user.dto.RegisterDto;
 import com.skillhelper.user.dto.ResetPasswordDto;
@@ -41,6 +42,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -65,8 +67,26 @@ public class TUserServiceImpl extends ServiceImpl<TUserMapper, TUser> implements
 
     /**
      * 自助注册允许的角色码白名单。
+     * 目前只用于「注册页角色选项」接口（管理端新增用户时把它当角色下拉的降级数据）。
      */
     private static final List<String> SELF_REGISTER_ROLE_CODES = List.of("customer", "provider");
+
+    /**
+     * 自助注册的默认角色：注册页不再让用户自选身份，统一落成客户。
+     * 卖家身份由管理端在「用户管理 → 分配角色」里开通。
+     */
+    private static final String DEFAULT_REGISTER_ROLE_CODE = "customer";
+
+    /**
+     * 系统分配账号的取值范围：9 位纯数字、首位非 0（100000000 ~ 999999999）。
+     * 用纯数字而不是「user+随机串」是为了贴近 QQ 号那种「一串号就是身份」的形态，
+     * 也顺带避免了用户拿账号名冒充官方或他人。
+     */
+    private static final long ACCOUNT_MIN = 100_000_000L;
+    private static final long ACCOUNT_SPAN = 900_000_000L;
+    /** 分配重试次数：9 位空间下碰撞概率极低，给几十次足够 */
+    private static final int ACCOUNT_MAX_RETRY = 32;
+    private static final SecureRandom ACCOUNT_RANDOM = new SecureRandom();
 
     /** 管理端列表单页上限：防止一次 pageSize=100000 把全表拖出来 */
     private static final long MAX_PAGE_SIZE = 100L;
@@ -114,7 +134,8 @@ public class TUserServiceImpl extends ServiceImpl<TUserMapper, TUser> implements
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void register(RegisterDto dto) {
-        // 自助注册：角色限定在 customer / provider
+        // 自助注册：不传 roleId 也没关系，统一按默认客户角色落库；
+        // 账号也由这里随机分配，用户之后用手机号/邮箱登录
         doRegister(dto, true);
     }
 
@@ -132,19 +153,33 @@ public class TUserServiceImpl extends ServiceImpl<TUserMapper, TUser> implements
      * 这样登录返回的 roles 立刻就有值，seller 相关的 skill-service 接口也才调得通
      * （TSkillInfoServiceImpl#requireProvider 认的就是 provider 角色码）。
      */
-    private void doRegister(RegisterDto dto, boolean restrictToSelfRegisterRoles) {
-        if (dto == null || dto.getRoleId() == null) {
-            throw new BizException(ResultCode.PARAM_ERROR.getCode(), "请选择角色");
+    private void doRegister(RegisterDto dto, boolean selfRegister) {
+        if (dto == null) {
+            throw new BizException(ResultCode.PARAM_ERROR.getCode(), "参数不能为空");
         }
 
-        // 1. 角色必须存在且未被逻辑删除
-        TRole role = roleMapper.selectById(dto.getRoleId());
-        if (role == null) {
-            throw new BizException(ResultCode.PARAM_ERROR.getCode(), "所选角色不存在或已删除");
-        }
-        if (restrictToSelfRegisterRoles && !SELF_REGISTER_ROLE_CODES.contains(role.getRoleCode())) {
-            throw new BizException(ResultCode.PARAM_ERROR.getCode(),
-                    "自助注册只能选择客户或卖家角色，管理员请由管理端分配");
+        /*
+         * 角色从哪里来：
+         *   自助注册 → 不再让用户自选身份，统一落成客户（customer）；
+         *             卖家身份由管理端「分配角色」开通，避免任何人注册时直接拿到发布/交付权限。
+         *   管理端新增 → 必须显式选择角色，允许任意已存在角色（含管理员）。
+         */
+        TRole role;
+        if (selfRegister) {
+            role = roleMapper.selectByRoleCode(DEFAULT_REGISTER_ROLE_CODE);
+            if (role == null) {
+                throw new BizException(ResultCode.PARAM_ERROR.getCode(),
+                        "默认客户角色不存在，请检查 t_role 中的 customer");
+            }
+        } else {
+            if (dto.getRoleId() == null) {
+                throw new BizException(ResultCode.PARAM_ERROR.getCode(), "请选择角色");
+            }
+            // 1. 角色必须存在且未被逻辑删除
+            role = roleMapper.selectById(dto.getRoleId());
+            if (role == null) {
+                throw new BizException(ResultCode.PARAM_ERROR.getCode(), "所选角色不存在或已删除");
+            }
         }
 
         // 2. 联系方式：手机号 / 邮箱至少填一个
@@ -174,23 +209,36 @@ public class TUserServiceImpl extends ServiceImpl<TUserMapper, TUser> implements
             }
         }
 
-        // 5. Lambda 校验账号是否已存在
-        boolean usernameExists = this.lambdaQuery()
-                .eq(TUser::getUsername, dto.getUsername())
-                .exists();
-        if (usernameExists) {
-            throw new BizException(ResultCode.USERNAME_EXISTS);
+        /*
+         * 5. 账号来源：
+         *   自助注册 → 系统随机分配一个未被占用的纯数字账号（类似 QQ 号），用户不填也不改；
+         *   管理端新增 → 仍然由管理员自定义，需要校验重名。
+         */
+        String username;
+        if (selfRegister) {
+            username = generateAccount();
+        } else {
+            username = normalize(dto.getUsername());
+            if (username == null) {
+                throw new BizException(ResultCode.PARAM_ERROR.getCode(), "账号不能为空");
+            }
+            boolean usernameExists = this.lambdaQuery()
+                    .eq(TUser::getUsername, username)
+                    .exists();
+            if (usernameExists) {
+                throw new BizException(ResultCode.USERNAME_EXISTS);
+            }
         }
 
         /*
          * 5.5 验证码校验（只对自助注册生效）。
          */
-        if (restrictToSelfRegisterRoles) {
+        if (selfRegister) {
             checkVerifyCodes(phone, email, dto.getPhoneCode(), dto.getEmailCode());
         }
         // 6. 组装实体
         TUser user = new TUser();
-        user.setUsername(dto.getUsername());
+        user.setUsername(username);
         /*
          * 默认昵称：注册时自动分配，规则见 NicknameGenerator
          * （形容词 + 的 + 意象名词 + 3 位随机数，如「靠谱的鲸鱼527」）。
@@ -234,6 +282,26 @@ public class TUserServiceImpl extends ServiceImpl<TUserMapper, TUser> implements
         permissionProvider.evictUser(user.getId());
     }
 
+    /**
+     * 生成一个未被占用的账号。
+     *
+     * 只做「随机 + 查重重试」，不做自增序列：自增号会暴露注册量，
+     * 也容易被人顺着号段猜到别的用户。9 位随机空间的碰撞率极低，
+     * 即便撞上，重试也能拿到新号；连续 32 次都撞上说明数据异常，直接报错而不是死循环。
+     */
+    private String generateAccount() {
+        for (int i = 0; i < ACCOUNT_MAX_RETRY; i++) {
+            String candidate = String.valueOf(ACCOUNT_MIN + (long) (ACCOUNT_RANDOM.nextDouble() * ACCOUNT_SPAN));
+            boolean taken = this.lambdaQuery()
+                    .eq(TUser::getUsername, candidate)
+                    .exists();
+            if (!taken) {
+                return candidate;
+            }
+        }
+        throw new BizException(ResultCode.FAIL.getCode(), "账号分配失败，请稍后重试");
+    }
+
     @Override
     public List<TRoleVo> listRegisterableRoles() {
         // 查库而不是前端写死：角色名称/描述改了不用发版。
@@ -274,9 +342,9 @@ public class TUserServiceImpl extends ServiceImpl<TUserMapper, TUser> implements
         //    扫码登录等入口时，只要走 login() 就绕不过这道校验。
         captchaService.verifyAndConsume(dto.getCaptchaId(), dto.getCaptchaCode());
 
-        // 1. Lambda 按账号查询
+        // 1. 密码登录只认账号（系统分配的数字号）；手机号/邮箱请走验证码登录
         TUser user = this.lambdaQuery()
-                .eq(TUser::getUsername, dto.getUsername())
+                .eq(TUser::getUsername, dto.getUsername().trim())
                 .one();
 
         if (user == null) {
@@ -295,6 +363,41 @@ public class TUserServiceImpl extends ServiceImpl<TUserMapper, TUser> implements
 
         // 4. 签发 token，并附带角色/权限码供前端做按钮显隐
         //（服务端鉴权不依赖前端返回值，前端藏按钮 ≠ 接口安全）
+        return buildLoginVo(user);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public LoginVo loginByCode(LoginByCodeDto dto) {
+        String account = dto.getAccount().trim();
+
+        /*
+         * 通道按「像不像邮箱」判断，与找回密码链路保持一致：
+         * phone / email 是两列，落到哪一列决定了验证码存在哪个场景 key 里。
+         */
+        ContactChannel channel = account.indexOf('@') > 0
+                ? ContactChannel.EMAIL : ContactChannel.PHONE;
+
+        TUser user = this.lambdaQuery()
+                .eq(channel == ContactChannel.EMAIL ? TUser::getEmail : TUser::getPhone, account)
+                .one();
+        if (user == null) {
+            // 不区分「号码未注册」和「验证码错误」，避免被用来探测哪些号码注册过
+            throw new BizException(ResultCode.LOGIN_ERROR.getCode(), "手机号/邮箱或验证码错误");
+        }
+
+        // 验证码一次性消费：验证失败会直接抛业务异常，不会走到签 token
+        verifyCodeService.verifyAndConsume(VerifyScene.LOGIN, channel, account, dto.getCode());
+
+        if (user.getStatus() == null || user.getStatus() != 1) {
+            throw new BizException(ResultCode.ACCOUNT_DISABLED);
+        }
+
+        return buildLoginVo(user);
+    }
+
+    /** 密码登录与验证码登录共用：签发 token 并组装前端要的用户信息 */
+    private LoginVo buildLoginVo(TUser user) {
         LoginVo vo = new LoginVo();
         vo.setUserId(user.getId());
         vo.setUsername(user.getUsername());
@@ -443,8 +546,12 @@ public class TUserServiceImpl extends ServiceImpl<TUserMapper, TUser> implements
             throw new BizException(ResultCode.FAIL.getCode(), "密码找回暂不可用，请稍后重试");
         }
 
+        // 账号是系统分配的随机号，这里同样允许直接填手机号/邮箱来定位用户
+        String identifier = dto.getUsername().trim();
         TUser user = this.lambdaQuery()
-                .eq(TUser::getUsername, dto.getUsername().trim())
+                .and(w -> w.eq(TUser::getUsername, identifier)
+                        .or().eq(TUser::getPhone, identifier)
+                        .or().eq(TUser::getEmail, identifier))
                 .one();
 
         String contact = normalize(dto.getContact());
@@ -538,16 +645,35 @@ public class TUserServiceImpl extends ServiceImpl<TUserMapper, TUser> implements
          * 这个取舍在论文里要写清楚，不能既享受明确提示又说自己防住了枚举。
          */
         if (scene == VerifyScene.RESET_PWD) {
-            String username = normalize(dto.getUsername());
-            if (username == null) {
+            String identifier = normalize(dto.getUsername());
+            if (identifier == null) {
                 throw new BizException(ResultCode.VERIFY_PARAM_ERROR.getCode(), "找回密码请先填写账号");
             }
-            TUser user = this.lambdaQuery().eq(TUser::getUsername, username).one();
+            // 账号是系统分配的随机号，这里允许直接填手机号/邮箱来定位用户
+            TUser user = this.lambdaQuery()
+                    .and(w -> w.eq(TUser::getUsername, identifier)
+                            .or().eq(TUser::getPhone, identifier)
+                            .or().eq(TUser::getEmail, identifier))
+                    .one();
             boolean owned = user != null && (channel == ContactChannel.EMAIL
                     ? target.equalsIgnoreCase(nullToEmpty(user.getEmail()))
                     : target.equals(nullToEmpty(user.getPhone())));
             if (!owned) {
                 throw new BizException(ResultCode.PARAM_ERROR.getCode(), "账号与手机号/邮箱不匹配");
+            }
+        }
+
+        /*
+         * 验证码登录：只给「已注册」的手机号/邮箱发码。
+         * 不校验的话，这个接口就能往任意号码发验证码，成了免费的短信轰炸器。
+         */
+        if (scene == VerifyScene.LOGIN) {
+            boolean registered = this.lambdaQuery()
+                    .eq(channel == ContactChannel.EMAIL ? TUser::getEmail : TUser::getPhone, target)
+                    .exists();
+            if (!registered) {
+                throw new BizException(ResultCode.LOGIN_ERROR.getCode(),
+                        "该" + channel.getDesc() + "尚未注册，请先注册账号");
             }
         }
 
@@ -571,6 +697,9 @@ public class TUserServiceImpl extends ServiceImpl<TUserMapper, TUser> implements
         }
         if (lower.startsWith("res")) {
             return VerifyScene.RESET_PWD;
+        }
+        if (lower.startsWith("log")) {
+            return VerifyScene.LOGIN;
         }
         throw new BizException(ResultCode.VERIFY_PARAM_ERROR.getCode(), "不支持的验证码用途：" + scene);
     }

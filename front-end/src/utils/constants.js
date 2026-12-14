@@ -75,8 +75,7 @@ export const CATEGORY_STATUS_MAP = {
 /**
  * 角色码 → 展示名。
  *
- * 注意：这只是「兜底文案」。注册页的角色卡片是非登录态下查库拿到的
- * （GET /user/roles/options），角色名称以数据库为准；这张表只用于
+ * 注意：这只是「兜底文案」，角色名称以数据库为准；这张表只用于
  * 用户名旁边的角色标签等没有接口返回名称的地方。
  */
 export const ROLE_CODE_LABEL = {
@@ -85,18 +84,6 @@ export const ROLE_CODE_LABEL = {
   admin: '管理员',
   user: '普通会员'
 }
-
-
-/** 角色卡片副标题：说明这个角色能做什么 */
-export const ROLE_CODE_DESC = {
-  customer: '浏览技能、下单支付、查看订单',
-  provider: '发布技能、管理上下架、查看卖出',
-  admin: '审核、类目、用户与角色管理',
-  user: '普通会员'
-}
-
-/** 自助注册只允许这两个角色（与后端 SELF_REGISTER_ROLE_CODES 保持一致） */
-export const SELF_REGISTER_ROLE_CODES = ['customer', 'provider']
 
 export const PERMISSION_TYPE_LABEL = {
   1: '菜单',

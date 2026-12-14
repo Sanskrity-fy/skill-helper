@@ -2,19 +2,32 @@ import { http } from './request'
 
 /**
  * 注册（网关白名单，无需 token）：
- * body = RegisterDto { username, password, phone, roleId }
+ * body = RegisterDto { password, phone, email, phoneCode, emailCode }
+ * 账号由系统随机分配（类似 QQ 号），页面不填也不回显；
+ * 不接受 roleId：自助注册统一落成客户，卖家身份由管理端分配。
  * 注册成功后后端会在同一事务里写 t_user + t_user_role。
  */
 export const register = (data) => http.post('/user/register', data)
 
 /**
- * 注册页可选角色（网关白名单，无需 token）：
+ * 可选角色（网关白名单，无需 token）：
  * 返回 TRoleVo[]，只含 customer / provider —— 管理员角色由管理端分配。
+ * 注册页已不再让用户选身份，这里现在是管理端「新增用户」角色下拉的降级数据。
  */
 export const listRegisterRoles = () => http.get('/user/roles/options')
 
-/** 登录（网关白名单）：返回 LoginVo { userId, username, phone, avatar, token, roles, roleIds, permissions } */
+/**
+ * 密码登录（网关白名单）：账号 + 密码 + 图形验证码。
+ * 只认账号（系统分配的数字号）；手机号/邮箱走 loginByCode。
+ * 返回 LoginVo { userId, username, phone, avatar, token, roles, roleIds, permissions }
+ */
 export const login = (data) => http.post('/user/login', data)
+
+/**
+ * 验证码登录（网关白名单）：手机号或邮箱 + 验证码，不需要密码。
+ * 给记不住系统分配账号的用户用。
+ */
+export const loginByCode = (data) => http.post('/user/login/code', data)
 
 /**
  * 图形验证码（网关白名单，登录前就要取）。
@@ -27,9 +40,10 @@ export const getCaptcha = () => http.get('/user/captcha')
 
 /**
  * 发送手机号 / 邮箱验证码（网关白名单，注册与找回密码共用）。
- * body = { scene: 'register'|'reset', channel: 'phone'|'email', target, username? }
+ * body = { scene: 'register'|'reset'|'login', channel: 'phone'|'email', target, username? }
  *   - scene=reset 时必须带 username：服务端要先确认「这个联系方式属于这个账号」
  *     才允许往它发码，否则本接口就成了给任意邮箱发垃圾验证码的发射器。
+ *   - scene=login 只给已注册的手机号/邮箱发码。
  * 返回 = { channel, targetMasked, cooldownSeconds, expireSeconds, notice, debugCode? }
  *   - debugCode 只在本地开发（verify-code.echo-code=true）时才有值，
  *     这是短信通道没有资质时的降级方案：验证码直接显示在页面上供演示。

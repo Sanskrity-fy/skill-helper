@@ -20,13 +20,58 @@
     <section class="auth__panel">
       <div class="auth__card">
         <h1>登录</h1>
-        <p class="auth__sub">使用账号密码登录，账号不是手机号</p>
+        <p class="auth__sub">使用账号密码登录；账号由系统分配，可在个人中心查看</p>
 
         <div v-if="expiredTip" class="alert alert--warn" style="margin-bottom: 16px">
           登录状态已失效，请重新登录。
         </div>
 
-        <form @submit.prevent="submit">
+        <div class="auth__tabs">
+          <button
+            type="button"
+            class="auth__tab"
+            :class="{ 'auth__tab--active': mode === 'pwd' }"
+            @click="mode = 'pwd'"
+          >
+            密码登录
+          </button>
+          <button
+            type="button"
+            class="auth__tab"
+            :class="{ 'auth__tab--active': mode === 'code' }"
+            @click="mode = 'code'"
+          >
+            验证码登录
+          </button>
+        </div>
+
+        <!-- 验证码登录：主力路径，用户不需要知道系统分配的账号 -->
+        <form v-if="mode === 'code'" @submit.prevent="submitByCode">
+          <div class="field">
+            <label class="field__label" for="login-account">手机号 / 邮箱<span class="req">*</span></label>
+            <input
+              id="login-account"
+              v-model.trim="codeForm.account"
+              class="input"
+              autocomplete="username"
+              placeholder="填写已注册的手机号或邮箱"
+            />
+          </div>
+
+          <VerifyCodeField
+            v-model="codeForm.code"
+            :channel="codeChannel"
+            scene="login"
+            :target="codeForm.account"
+            hint="只有已注册的号码/邮箱才能收到验证码"
+          />
+
+          <button class="btn btn--block" type="submit" :disabled="codeLoading">
+            {{ codeLoading ? '登录中…' : '登录' }}
+          </button>
+        </form>
+
+        <form v-else @submit.prevent="submit">
           <div class="field">
             <label class="field__label" for="login-username">账号<span class="req">*</span></label>
             <input
@@ -34,7 +79,7 @@
               v-model.trim="form.username"
               class="input"
               autocomplete="username"
-              placeholder="请输入账号"
+              placeholder="系统分配的账号，可在个人中心查看"
             />
           </div>
           <div class="field">
@@ -91,12 +136,12 @@
     <AppModal v-model="forgetVisible" :title="forgetStep === 1 ? '找回密码（1/2）' : '设置新密码（2/2）'" width="460px">
       <template v-if="forgetStep === 1">
         <p class="field__hint" style="margin-top: 0">
-          请输入账号，以及该账号<strong>绑定的手机号或邮箱</strong>；
+          请输入账号（或直接填手机号/邮箱），以及该账号<strong>绑定的手机号或邮箱</strong>；
           点「获取验证码」后，验证码会发到这个手机号/邮箱，填回来即可验证身份。
         </p>
         <div class="field">
-          <label class="field__label">账号 <span class="req">*</span></label>
-          <input v-model.trim="forgetForm.username" class="input" autocomplete="username" placeholder="注册时填写的账号" />
+          <label class="field__label">账号 / 手机号 / 邮箱 <span class="req">*</span></label>
+          <input v-model.trim="forgetForm.username" class="input" autocomplete="username" placeholder="账号可在个人中心查看" />
         </div>
         <div class="field">
           <label class="field__label">手机号或邮箱 <span class="req">*</span></label>
@@ -160,7 +205,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import AppModal from '../components/AppModal.vue'
 import VerifyCodeField from '../components/VerifyCodeField.vue'
@@ -180,6 +225,41 @@ const form = reactive({
 })
 const loading = ref(false)
 const expiredTip = computed(() => route.query.reason === 'expired')
+
+/** 登录方式：默认账号密码登录；验证码登录留给记不住账号的用户 */
+const mode = ref('pwd')
+
+/** 验证码登录表单 */
+const codeForm = reactive({ account: '', code: '' })
+const codeLoading = ref(false)
+/** 通道按「像不像邮箱」判断，与后端登录/找回密码的口径一致 */
+const codeChannel = computed(() => (codeForm.account.includes('@') ? 'email' : 'phone'))
+const redirectTarget = computed(() =>
+  typeof route.query.redirect === 'string' ? route.query.redirect : '/dashboard'
+)
+
+async function submitByCode() {
+  if (!codeForm.account) {
+    toast.warn('请填写手机号或邮箱')
+    return
+  }
+  if (!codeForm.code) {
+    toast.warn('请填写验证码')
+    return
+  }
+  codeLoading.value = true
+  try {
+    const vo = await auth.loginByCode({ account: codeForm.account, code: codeForm.code })
+    toast.success(`欢迎回来，${vo.nickname || vo.username}`)
+    router.replace(redirectTarget.value)
+  } catch (e) {
+    // 验证码一次性消费，失败后不换码的话用户再提交必然还是「验证码错误」
+    codeForm.code = ''
+    toastError(e, '登录失败')
+  } finally {
+    codeLoading.value = false
+  }
+}
 
 /* ==================== 图形验证码 ==================== */
 const captcha = reactive({ captchaId: '', image: '' })
@@ -219,8 +299,7 @@ async function submit() {
       captchaCode: form.captchaCode
     })
     toast.success(`欢迎回来，${vo.username}`)
-    const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/dashboard'
-    router.replace(redirect)
+    router.replace(redirectTarget.value)
   } catch (e) {
     toastError(e, '登录失败')
     // 验证码是一次性的：不管失败原因是验证码错还是密码错，服务端都已经把它消费掉了，
@@ -320,7 +399,16 @@ async function submitForgetReset() {
   }
 }
 
-onMounted(loadCaptcha)
+// 图形验证码只在密码登录时才需要：默认就是密码登录，所以进页面就要拉一张
+watch(
+  mode,
+  (m) => {
+    if (m === 'pwd' && !captcha.image && !captchaLoading.value) {
+      loadCaptcha()
+    }
+  },
+  { immediate: true }
+)
 </script>
 
 <style scoped>

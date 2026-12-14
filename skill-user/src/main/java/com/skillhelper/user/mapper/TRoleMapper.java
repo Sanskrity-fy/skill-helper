@@ -34,4 +34,7 @@ public interface TRoleMapper {
      * 走角色码白名单而不是「查全表再由前端过滤」：管理员角色绝不能出现在公开接口的返回里。
      */
     List<TRoleVo> selectByRoleCodes(@Param("roleCodes") List<String> roleCodes);
+
+    /** 按角色码查单个角色（自助注册时取默认的 customer 角色） */
+    TRole selectByRoleCode(@Param("roleCode") String roleCode);
 }

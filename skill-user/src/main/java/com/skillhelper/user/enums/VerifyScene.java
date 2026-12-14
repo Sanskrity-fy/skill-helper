@@ -23,7 +23,10 @@ public enum VerifyScene {
     REGISTER("register", "注册"),
 
     /** 找回密码 */
-    RESET_PWD("reset", "找回密码");
+    RESET_PWD("reset", "找回密码"),
+
+    /** 登录（手机号/邮箱 + 验证码）：账号是系统随机分配的，大多数用户记不住，验证码登录是主路径 */
+    LOGIN("login", "登录");
 
     /** 写入 Redis key 的片段，用短小的英文避免 key 过长 */
     private final String key;
