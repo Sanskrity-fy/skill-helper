@@ -43,9 +43,10 @@ SMTP 参数在 `skill-user/src/main/resources/application.yml` 的 `skillhelper.
 
 > 465 走 SSL、587 走 STARTTLS，两个同时打开会握手失败。代码里按配置二选一。
 
-### 2.2 开发模式回显（演示必需）
+### 2.2 开发模式回显（演示时按需打开）
 
-`application-dev-secret.yml` 里已经放好，注意它是**只在你自己电脑上开**的开关：
+`application.yml` 与 `application-dev-secret.yml` 里**默认都是关闭的**（当前只走真实邮箱），
+需要答辩演示「拿到码 → 填码」的完整流程时，再手动把本机的 `echo-code` 改成 `true`：
 
 ```yaml
 skillhelper:
@@ -54,8 +55,8 @@ skillhelper:
     fixed-code:         # 填了固定值则所有验证码都等于它（自动化测试用）
 ```
 
-部署到任何别人能访问的机器前**必须删掉这两行** —— 否则谁调一次「获取验证码」就能拿到码，
-验证码就完全没意义了。`application.yml` 里的默认值是 `false`。
+部署到任何别人能访问的机器前**必须改回 `false`** —— 否则谁调一次「获取验证码」就能拿到码，
+验证码就完全没意义了。
 
 ### 2.3 Redis 必须启动
 
@@ -170,7 +171,7 @@ public class AliyunSmsCodeNotifier implements CodeNotifier {
 | 手机号发码 | 返回 `debugCode=867743`、`targetMasked=139****0001`、冷却 60 秒 |
 | 60 秒内重发 | `1013` 验证码发送过于频繁（还需等待 59 秒） |
 | 手机号格式错误 | `1016` 手机号格式不正确 |
-| 邮箱发码（未配 SMTP） | 降级为开发模式回显，`targetMasked=v***1@example.com` |
+| 邮箱发码（未配 SMTP，且当时开了 echo-code） | 降级为开发模式回显，`targetMasked=v***1@example.com`；`echo-code=false` 时会明确报「邮件服务未配置」，不会假装发送成功 |
 | 用错误验证码注册 | `1012` 验证码错误，还可以再试 4 次 |
 | **手机号优先**（手机+邮箱都填，只给手机码） | 注册成功 |
 | 找回密码时联系方式与账号不匹配 | `400` 账号与手机号/邮箱不匹配（不发码） |

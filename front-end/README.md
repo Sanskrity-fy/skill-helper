@@ -2,28 +2,32 @@
 
 对应仓库内现有后端的 Vue 3 前端：把后端已实现的接口全部"点亮"，让接口层面的问题在页面上直接暴露出来，而不是等联调时靠猜。
 
-技术栈：Vue 3（组合式 API）+ Vite + Vue Router + Pinia，模板/样式全部手写（无 TypeScript、无 UI 组件库）。
+技术栈：Vue 3（组合式 API）+ Vite 6 + Vue Router 4 + Pinia 2 + ECharts 5（仅数据看板按需加载），
+模板/样式全部手写（无 TypeScript、无 UI 组件库）。
 
 ---
 
 ## 一、怎么跑起来
 
-后端启动顺序：Nacos → MySQL / Redis →（可选）RabbitMQ → `skill-user`(8081) → `skill-service`(8082) → `skill-order`(8083) → `skill-pay`(8085) → `skill-gateway`(8080)。
+后端启动顺序：Nacos → MySQL / Redis →（可选）RabbitMQ → `skill-user`(8081) → `skill-service`(8082) → `skill-order`(8083) → `skill-rag`(8084) → `skill-pay`(8085) → `skill-gateway`(8080)。
 
 ```bash
 cd front-end
-npm install          # 依赖：vue / vue-router / pinia；dev：vite / @vitejs/plugin-vue
+npm install          # 依赖：vue / vue-router / pinia / echarts；dev：vite / @vitejs/plugin-vue
 npm run dev          # http://127.0.0.1:5273
 npm run build        # 产物在 dist/
 ```
 
-浏览器只访问 `/api/**`，由 Vite dev server 代理到网关（网关未配 CORS，直连会被浏览器拦）：
+浏览器只访问 `/api/**`，由 Vite dev server 代理到网关并去掉前缀：
 
 ```
 /api/user/login  →  http://127.0.0.1:8080/user/login
 ```
 
 改网关地址：`VITE_GATEWAY=http://192.168.1.10:8080 npm run dev`，或改 `src/api/request.js` 的 `BASE_URL`。
+
+> 网关现在配了 CORS（`allowedOriginPatterns` 放行本机任意端口），所以浏览器直连 8080 也不会被拦；
+> 但项目仍然统一走 `/api` 代理 —— 前端代码里不出现后端地址，换网关只改一处。
 
 ## 二、身份模型：只有角色，没有 userType
 
@@ -41,11 +45,16 @@ npm run build        # 产物在 dist/
 
 | 当前状态 | 卖家能做 | 管理端（`skill:audit`）能做 |
 | --- | --- | --- |
-| 0 待审核 | 只能改内容，**不能**改状态 | 通过 → 1 上架 / 驳回 → 2 下架 |
-| 1 上架 | 下架 → 2 | 驳回 → 2 |
+| 0 待审核 | 只能改内容，**不能**改状态 | 通过 → 1 上架 / 驳回 → 3 审核驳回 |
+| 1 上架 | 下架 → 2 | 驳回 → 3 审核驳回 / 强制下架 → 2 |
 | 2 下架 | 重新提交审核 → 0 | 通过 → 1 上架 |
+| 3 审核驳回 | 改完内容后重新提交 → 0（会清空驳回理由） | 通过 → 1 上架 |
 
-审核：`PUT /service/skill/audit` + `GET /service/skill/audit/page`（跨用户，默认筛 `status=0`）。
+> 驳回（3）与下架（2）要区分：下架是卖家自己收起来，随时可重提；驳回是内容不合规，
+> 必须改完才能重提，列表和详情都会带 `rejectReason`。
+
+审核：`PUT /service/skill/audit` + `GET /service/skill/audit/page`（跨用户，默认筛 `status=0`），
+审核过程可在 `GET /service/skill/audit/trail/{skillId}` 查流水。
 
 ## 四、交易链路：下单 → 支付宝沙箱 → MQ → 确认完成
 
@@ -92,6 +101,8 @@ npm run build        # 产物在 dist/
 | 确认完成（整单） | `PUT /order/{orderNo}/finish` | 仅 `PAID` 可用，一次结清全部子单 |
 | 确认完成（单个子单） | `PUT /order/sub/{subOrderNo}/finish` | 多卖家时按卖家逐个结单，父单等全部完成才变 `FINISHED` |
 | 发起支付 | `POST /pay/alipay/create` | 返回支付宝 `formHtml` + `payUrl`（金额只认订单） |
+| 支付就绪探测 | `GET /pay/alipay/ready` | 判断沙箱密钥是否配齐，前端据此决定是否提示「支付未配置」 |
+| 模拟支付（本机演示） | `POST /pay/mock/pay` | body `{orderNo}`，跳过支付宝直接走同一条回执链路，省去沙箱登录 |
 | 主动查支付结果 | `POST /pay/alipay/query` | 收不到异步通知时的补偿，本地开发主要靠它 |
 | 支付宝异步通知 | `POST /pay/alipay/notify` | 网关白名单，靠验签 + app_id 校验，不走 JWT |
 
@@ -179,19 +190,33 @@ alipay:
 
 | 页面 | 路由 | 主要接口 | 需要的身份 |
 | --- | --- | --- | --- |
-| 登录 | `/login` | `POST /user/login` | 白名单 |
-| 注册（默认客户） | `/register` | `POST /user/register` | 白名单 |
-| 工作台 | `/dashboard` | `GET /user/me`、`POST /user/uploadAvatar` | 登录 |
-| 收货/送货地址 | `/address` | `/user/address/**` | 登录 |
-| 技能市场 | `/market` | `GET /service/skill/market/page` | 登录 + 客户或管理员 |
-| 我的订单 | `/orders` | `/order/**` | 登录（买家视角） |
+| 登录 / 找回密码 | `/login` | `POST /user/login`、`GET /user/captcha`、`/user/password/forget/*` | 白名单 |
+| 注册（默认客户） | `/register` | `POST /user/verify-code`、`POST /user/register` | 白名单 |
+| 工作台 | `/dashboard` | `GET /user/me`、`POST /user/uploadAvatar`；顶部还有公告与天气组件 | 登录 |
+| 地址（收货 / 送货） | `/address` | `/user/address/**` | 登录 |
+| 技能市场 | `/market` | `GET /service/skill/market/page`、`POST /order/create`、`/pay/alipay/create` | 登录 + 客户或管理员 |
+| 技能详情 | `/skill/:id` | `GET /service/skill/market/{id}`、收藏、评价、发起咨询 | 登录 |
+| 服务商主页 | `/seller/:sellerUserId` | `GET /service/skill/market/seller/{id}`、`/service/comment/seller/**` | 登录 |
+| 我的收藏 | `/favorites` | `/service/favorite/**` | 登录 |
+| 我的订单 | `/orders` | `/order/page`、`/order/seller/page`、`/order/{orderNo}`、`/order/**/finish`、`/pay/**` | 登录（买家 / 卖家两个视角） |
+| 评价 | `/comments` | `/service/comment/my`、`/service/comment/seller/**`、`/service/comment/reply` | 登录 |
+| 站内咨询 | `/consult` | `/service/consult/**`（含 SSE 长连接） | 登录（买家 / 卖家） |
+| 消息中心 | `/messages` | `/user/message/**` | 登录 |
 | 支付结果 | `/pay-result` | `POST /pay/alipay/query` | 登录（支付宝跳回） |
-| 技能管理 | `/skills` | `/service/skill/**` | `skill:publish` + provider |
+| 技能管理 | `/skills` | `/service/skill/**`（卖家侧） | `skill:publish` + provider |
 | 技能审核 | `/skill-audit` | `/service/skill/audit/**` | `skill:audit` |
 | 类目管理 | `/categories` | `/service/category/**` | `skill:category:manage` |
+| 评价管理（屏蔽 / 恢复） | `/comment-manage` | `/service/comment/admin/**` | `comment:manage` |
 | 角色与权限 | `/roles` | `/role/**`、`/permission/list` | `role:manage` |
 | 用户管理 | `/users` | `GET /user/page`、`PUT /user/{id}/roles` | `user:manage` |
+| 公告管理 | `/notices` | `/user/notice/admin/**` | `notice:manage` |
+| 数据看板 | `/stats` | `/user/stat/overview`、`/user/stat/trend`、`/user/stat/collect` | `stat:view`（重算另需 `stat:manage`） |
+| AI 知识库 | `/ai-knowledge` | `/rag/admin/**` | `ai:manage` |
 | 接口自检 | `/debug` | 逐个探测 GET 接口 | 登录 |
+| 无权限 / 404 | `/forbidden`、`*` | — | — |
+
+> 登录后的所有页面右下角都有 **AI 客服悬浮窗**（`AiChatWidget`），走 `/rag/chat/**`，
+> 内容按当前账号角色（customer / provider / admin）切到不同的系统提示词。
 
 ## 七、几个刻意的设计取舍
 
@@ -205,23 +230,32 @@ alipay:
 ```
 front-end/
 ├─ index.html
-├─ vite.config.js          # /api 代理到网关；端口 5273
+├─ vite.config.js          # /api 代理到网关；端口 5273（strictPort:false，可顺延）
 └─ src/
    ├─ main.js              # 挂载 + 401 统一回登录页
    ├─ api/                 # request.js + user/role/category/skill/address/order/pay
+   │                       #   + favorite/comment/consult/message/notice/stat/ai
    ├─ store/auth.js        # 登录态、roles/roleIds/permissions
-   ├─ router/index.js      # 路由 + 权限守卫
+   ├─ router/index.js      # 路由 + 权限守卫（/stats、/ai-knowledge 懒加载）
    ├─ layouts/MainLayout.vue
-   ├─ components/          # ToastHost / AppModal / PaginationBar
-   ├─ views/               # Login Register Dashboard Address Market Orders PayResult Skills SkillAudit Categories Roles Users Debug Forbidden NotFound
-   ├─ utils/               # constants.js / addressEntry.js / format.js / toast.js
+   ├─ components/          # AiChatWidget / MapPicker / EChart / StatReport / NoticeList
+   │                       # / WeatherWidget / StarRating / CategoryCascader / VerifyCodeField
+   │                       # / ToastHost / AppModal / PaginationBar
+   ├─ views/               # Login Register Dashboard Address Market SkillDetail SellerHome
+   │                       # Favorites Orders Comments CommentManage Consult Messages
+   │                       # PayResult Skills SkillAudit Categories Roles Users
+   │                       # Notices Stats AiKnowledge Debug Forbidden NotFound
+   ├─ utils/               # constants / addressEntry / amap / format / live / orderAssist
+   │                       # / toast / statCharts / chartRegistry / echarts / weather
    └─ styles/main.css
 ```
 
-## 九、还没做的事
+## 九、还没做的事 / 已知限制
 
 1. **退款**：`t_refund_record` 与订单退款态都还没有；`skill:refund:apply` / `order:refund:audit` 权限码已在库里但无接口。
-2. **AI 客服**：`skill-rag` 只有实体类，没有 Controller，`/rag/**` 路由虽然配了但没有接口可调。
+2. **AI 客服**：已完整实现（`/rag/chat/**` 流式问答 + `/rag/admin/**` 知识库管理），
+   但知识库只覆盖 `docs/` 下 8 篇平台规则文档，不查真实订单数据；用户级限流也还没做
+   （同一账号可高频提问），详细说明见 [scripts/rag-module-notes.md](../scripts/rag-module-notes.md)。
 3. **购物车（Redis）**：本期只做订单重构，购物车独立一期。已定的 key 设计见下：
    `cart:{userId}` → Hash，`field=skillId`，`value={"num","addTime","sellerUserId"}`；
    **只存 skillId + num，不存成交价快照**（价格永远在结算时由服务端重新查，否则卖家改价后按旧价结算就是资损）；

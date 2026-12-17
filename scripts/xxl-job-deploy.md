@@ -195,14 +195,17 @@ AppName 必须与 `skill-user` 的 `xxl.job.executor.appname` 一字不差，
 ```yaml
 xxl:
   job:
-    enabled: true                                     # 关键开关
+    enabled: true                                     # 关键开关，当前仓库里就是 true
     admin:
       addresses: http://127.0.0.1:8088/xxl-job-admin
     access-token: default_token                        # 必须与调度中心一致
     executor:
       appname: skill-helper-stat-executor
+      address:                                         # 留空则由 ip:port 自动拼注册地址
       ip: 127.0.0.1
       port: 9999
+      logpath: ./logs/xxl-job/jobhandler
+      logretentiondays: 30
 ```
 
 `enabled: false` 时 `XxlJobConfig` 整个不装配（`@ConditionalOnProperty`），
